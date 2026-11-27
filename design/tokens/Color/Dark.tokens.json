@@ -1,0 +1,8 @@
+{
+  "background":    { "$type": "color", "$value": "#000000" },
+  "surface":       { "$type": "color", "$value": "#141414" },
+  "textPrimary":   { "$type": "color", "$value": "#F2F2F2" },
+  "textSecondary": { "$type": "color", "$value": "#9A9A9A" },
+  "accent":        { "$type": "color", "$value": "#8C9EFF" },
+  "divider":       { "$type": "color", "$value": "#262626" }
+}

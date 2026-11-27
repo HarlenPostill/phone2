@@ -1,0 +1,8 @@
+<resources>
+    <!-- Shows the wallpaper behind the launcher; everything else is drawn in Compose -->
+    <style name="Theme.Phone2" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">false</item>
+    </style>
+</resources>
