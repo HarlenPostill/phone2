@@ -1,0 +1,21 @@
+# Gradle / Android
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# OpenPencil helpers
+design/.openpencil.lock
+.op-tmp/
+
+# Node
+node_modules/
+
+# macOS
+.DS_Store

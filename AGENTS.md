@@ -1,0 +1,29 @@
+# phone2
+
+An Android home-screen launcher, with its design system kept beside the code.
+
+## Layout
+
+- `launcher/` — the launcher app (`:launcher`, Kotlin + Jetpack Compose). Package
+  `hrln.interactive.phone2.launcher`, application id `hrln.interactive.phone2`. `MainActivity` is
+  registered for the `HOME` intent.
+- `designsystem/` — Android library (`:designsystem`): `Phone2Theme`, colour, spacing and type
+  tokens, shared components. The launcher uses only these, never raw colours or dp literals.
+- `design/` — the OpenPencil design file (`phone2.fig`), DTCG tokens, specs, and the MCP helper
+  scripts. See `design/README.md`.
+- `.agents/skills/openpencil/` — load this skill before driving OpenPencil.
+
+## Rules
+
+- Token names match across `design/tokens/`, the variables in `phone2.fig`, and `designsystem/`.
+  Change all three together.
+- New UI: write `design/specs/<surface>.md`, then draw it in `phone2.fig`, then build it.
+- Don't commit `design/phone2.fig` changes the user didn't ask for.
+
+## Commands
+
+- Build: `./gradlew :launcher:assembleDebug`
+- Install on a device or emulator: `./gradlew :launcher:installDebug`, then pick phone2 as the
+  default home app.
+- OpenPencil: `node design/tools/mcp.mjs --list`, `node design/tools/save.mjs`,
+  `bash design/tools/recover.sh`.
