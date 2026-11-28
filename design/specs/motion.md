@@ -37,10 +37,16 @@ two FLOAT variables (`…/dampingRatio`, `…/stiffness`).
 | Category pill growing and shrinking | No spring of its own: each chip's width, height, label and colour follow the pager position frame by frame, so it tracks the finger and settles with the pager's `spring/firm` |
 | Wallpaper | Waves drift on `duration/ambient`; waves and bokeh move with the pager (`size/wallpaperParallax`), and the gradient blends into the next category's |
 | Vertical page snap inside a category | `spring/firm` snap; page dots stretch with the drag. Down past the last page lands on a copy of the first and jumps back to it |
-| Reverse sheet lifting in and out | Follows the pager's distance from Unread; when all is read it drops on `spring/firm` |
-| "All caught up" sphere | Scales in on `spring/bouncy`; the page crossfades in on `duration/medium`, out on `duration/short` |
+| Reverse sheet lifting in and out | Follows the pager's distance from Unread; when all is read it drops on `spring/firm` while the pager slides back to All, then the Unread chip folds away on `spring/gentle` |
 | Pull to search | Follows the finger (half speed), then opens or springs back on `spring/firm`. Opens past 88 dp (`size/pullThreshold`) or on a fast fling |
-| Search results appearing | Fade on `duration/medium` and slide on `spring/firm` |
+| Search results appearing | Unfold on `spring/firm`; sections rise and fade in 45 ms apart on `spring/firm`; app pills pop in 45 ms apart on `spring/bouncy` |
+| Search island size | Follows its content on `spring/firm` (top hit appearing, changing, leaving) |
+| Top hit changing | New app slides up and fades in on `spring/firm`; the old one leaves on `duration/short` |
+| Empty search hint | Rolls to the next hint every `duration/ambient` / 8: in on `spring/firm`, out on `duration/medium` |
+| Auto's pick glyph, "↵" marker | Pop in on `spring/bouncy`, out on `duration/short` |
 | Auto / Web / Ask switch | The thumb slides (position and width) on `spring/firm`; text colour on `duration/short` |
 | Badge or count changing | The number rolls up (more) or down (fewer) on `spring/bouncy`; a badge pops in on `spring/bouncy` and out on `duration/short` |
 | Notification row read | Unread dot shrinks on `spring/bouncy`; the row leaves with the list's item animation |
+
+Fades that touch a shadow (the open category pill, the selected-bubble ring, search cards) use
+`CompositingStrategy.ModulateAlpha`, so the shadow isn't clipped to the view's box while it fades.

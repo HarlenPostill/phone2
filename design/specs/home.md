@@ -19,8 +19,9 @@ Screens are 393 × 852 dp.
   100 apart.
   - A badge (26) shows the unread count; a "NEW" tag marks newly installed apps; Selected is a
     3 px accent ring with a glow.
-  - Each page scrolls vertically. Page dots run down the right edge (x 376), and the current one
-    is a 22-tall pill. Scrolling down past the last page loops to the first; up from the first
+  - Each page scrolls vertically. Page dots run down the right edge (x 372), and the current one
+    is a 22-tall pill. A small search glyph sits on top of the dots (accent on the first page),
+    because pulling down from the first page opens search. Scrolling down past the last page loops to the first; up from the first
     page is pull-to-search, so it doesn't loop that way.
 - **Wallpaper** (after the PS3 home screen): a pastel gradient per category (`vita/wallpaper…`),
   soft bokeh, and a ribbon of thin waves with a soft glow band. The waves drift on their own (one
@@ -33,9 +34,9 @@ Screens are 393 × 852 dp.
 
 | Page | What's on it |
 |---|---|
-| All | Every app. A "Pull down to search" hint under the bar, then the bubbles from y 118, paged vertically |
-| Unread | "12 unread" + **Mark all read**, the apps with notifications, and the reverse sheet (below) |
-| Unread (all read) | Sheet gone. "All caught up" empty state with a green check sphere (112) |
+| All | Every app, bubbles from y 118, paged vertically |
+| Unread | "12 unread" + **Mark all read**, the apps with notifications, and the reverse sheet (below). Only exists while something is unread |
+| Unread (all read) | Not used any more: when everything is read, the sheet drops, the pager slides back to All, and the Unread page and chip are removed until something new arrives |
 | Space (Listen) | Tinted wallpaper (#FFF4F0 → #FFD3E0), a live strip on top (Now Playing, 72 tall) and the space's apps from y 200 |
 | Search | Island (369 × 164, radius 34): query, Auto / Web / Ask switch, top hit with actions. Then app pills, Ask card, web rows and the keyboard |
 
@@ -47,9 +48,8 @@ Screens are 393 × 852 dp.
   (#5D6680 11) and a blue unread dot.
 - At most 3.5 rows show. The half row fades into black to show that the list scrolls, and a thin
   scroll thumb sits at the right edge.
-- The card has a drag handle at its bottom edge.
-- When everything is read, the sheet goes away and the card fills the screen again
-  ("Unread (all read)").
+- When everything is read, the sheet goes away, the card fills the screen again, and Unread leaves
+  the pager and the category bar.
 
 ## Components (Design System page)
 
@@ -88,3 +88,10 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
   assistant (`ACTION_ASSIST`). A "↵" marks the row Enter will use. Web and Ask show only their row.
 - The switch's thumb slides between modes (`spring/firm`). The island has no orb; the Ask card keeps it.
 - Long-press a bubble to select it and show its name.
+- The bubble's gloss is an oval (x .2d, y .07d, .6d × .34d) so it stays inside the rim; the fig's
+  wider stadium gets cut by the circle on a real screen.
+- Search motion: the hint in the empty field rolls through "Search apps / Ask anything / Open a
+  website / Search the web"; the island grows and shrinks with its content; the top hit slides to
+  the next app as you type; app pills pop in one by one; the Ask and Web sections stagger in and
+  fold away when you switch to Web or Ask; Auto shows a glyph for its pick; the "↵" pops onto the
+  row Enter will use.

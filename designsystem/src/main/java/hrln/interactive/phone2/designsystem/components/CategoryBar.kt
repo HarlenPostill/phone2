@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -48,7 +49,7 @@ import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 
 /** One category in the bar. [count] shows on Unread (hidden at 0). */
-data class CategoryItem(val label: String, val icon: ImageVector, val count: Int? = null)
+data class CategoryItem(val label: String, val icon: ImageVector, val count: Int? = null, val visible: Boolean = true)
 
 /** How selected category [i] is (1 at the page, 0 a page or more away), on a loop of [n]. */
 fun loopNearness(position: Float, i: Int, n: Int): Float {
@@ -70,13 +71,25 @@ fun CategoryBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = Phone2.motion
+    val shown = items.filter { it.visible }
     Row(
         modifier.fillMaxWidth().height(Size.categoryBar),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s6, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items.forEachIndexed { i, item ->
-            CategoryChip(item, on = { loopNearness(position(), i, items.size) }) { onSelect(i) }
+        // [position] and [onSelect] count only visible items; hidden ones fold away on the gentle spring
+        items.forEach { item ->
+            val i = shown.indexOf(item)
+            AnimatedVisibility(
+                visible = item.visible,
+                enter = expandHorizontally(motion.spring.gentle.spec()) + fadeIn(motion.tween(motion.duration.medium)),
+                exit = shrinkHorizontally(motion.spring.gentle.spec()) + fadeOut(motion.tween(motion.duration.short)),
+            ) {
+                Box(Modifier.padding(horizontal = Spacing.s6 / 2)) {
+                    CategoryChip(item, on = { if (i < 0) 0f else loopNearness(position(), i, shown.size) }) { if (i >= 0) onSelect(i) }
+                }
+            }
         }
     }
 }
@@ -98,7 +111,8 @@ private fun CategoryChip(item: CategoryItem, on: () -> Float, onClick: () -> Uni
     Layout(
         content = {
             Box(Modifier.glass(CircleShape, vita.pillOff.brush, vita, dropY = Dp.Hairline, dropBlur = Dp.Hairline, rim = offRim))
-            Box(Modifier.graphicsLayer { alpha = on() }.glass(CircleShape, vita.pillOn.brush, vita, dropY = Spacing.s4, dropBlur = Spacing.s12))
+            // ModulateAlpha fades each draw call; the default offscreen layer would clip the shadow to a square
+            Box(Modifier.graphicsLayer { alpha = on(); compositingStrategy = CompositingStrategy.ModulateAlpha }.glass(CircleShape, vita.pillOn.brush, vita, dropY = Spacing.s4, dropBlur = Spacing.s12))
             Glyph(item.icon, vita.ink, Size.icon, Modifier.graphicsLayer { val o = on(); alpha = 1f - o; val k = lerp(small, 1f, o); scaleX = k; scaleY = k })
             Glyph(item.icon, vita.accent, Size.icon, Modifier.graphicsLayer { val o = on(); alpha = o; val k = lerp(small, 1f, o); scaleX = k; scaleY = k })
             Box(Modifier.clipToBounds().graphicsLayer { alpha = on() * on() }) {
@@ -171,12 +185,19 @@ fun CountPill(count: Int, modifier: Modifier = Modifier) {
 /**
  * Page dots (Components › Page dots): a column on the right edge; the current page is a 22-tall
  * accent pill. [position] is fractional (page + offset) so the pill stretches between dots as you
- * drag, then settles with the page's firm spring.
+ * drag, then settles with the page's firm spring; past the last page it wraps to the first.
+ * [searchHint] puts a small search glyph on top: pulling down from the first page opens search, so
+ * it turns accent while you're on that page.
  */
 @Composable
-fun PageDots(count: Int, position: Float, modifier: Modifier = Modifier) {
-    if (count < 2) return
-    Column(modifier.width(Size.pageDot), verticalArrangement = Arrangement.spacedBy(Spacing.s8), horizontalAlignment = Alignment.CenterHorizontally) {
+fun PageDots(count: Int, position: Float, modifier: Modifier = Modifier, searchHint: Boolean = false) {
+    if (count < 2 && !searchHint) return
+    Column(modifier.width(Size.iconSmall), verticalArrangement = Arrangement.spacedBy(Spacing.s8), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (searchHint) {
+            val first = loopNearness(position, 0, count.coerceAtLeast(1))
+            Glyph(Mdi.magnify, androidx.compose.ui.graphics.lerp(vita.ink.copy(alpha = 0.35f), vita.accent, first), Size.iconSmall - Spacing.s2)
+        }
+        if (count < 2) return@Column
         repeat(count) { i ->
             val near = loopNearness(position, i, count)
             Box(
