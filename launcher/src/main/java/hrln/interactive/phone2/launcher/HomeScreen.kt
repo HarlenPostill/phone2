@@ -218,14 +218,22 @@ fun HomeScreen(state: HomeState) {
             }
         }
     }
-    BackHandler(enabled = searchOpen) { closeSearch() }
-    BackHandler(enabled = !searchOpen && selectedKey != null) { selectedKey = null }
+    // ── App space (Orbit): tapping a bubble with shortcuts opens its orbit instead of the app
+    var space by remember { mutableStateOf<OpenSpace?>(null) }
+    var spaceOpen by remember { mutableStateOf(false) }
+    val orbitIconPx = with(density) { Size.orbitSphere.roundToPx() }
 
-    // Home pressed while home: close search, else go back to All
+    BackHandler(enabled = searchOpen) { closeSearch() }
+    BackHandler(enabled = !searchOpen && spaceOpen) { spaceOpen = false }
+    BackHandler(enabled = !searchOpen && !spaceOpen && selectedKey != null) { selectedKey = null }
+    LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) spaceOpen = false } }
+
+    // Home pressed while home: close the orbit or search, else go back to All
     LaunchedEffect(Unit) {
         state.homePresses.collect {
             selectedKey = null
-            if (searchOpen) closeSearch()
+            if (spaceOpen) spaceOpen = false
+            else if (searchOpen) closeSearch()
             else if (pager.currentPage.mod(pages.size) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
         }
     }
@@ -235,11 +243,27 @@ fun HomeScreen(state: HomeState) {
         state.notifications.markAppRead(app.packageName)
         state.repo.launch(app, view, bounds)
     }
+    fun tap(app: LaunchableApp, bounds: android.graphics.Rect?) {
+        selectedKey = null
+        if (spaceOpen && space?.app?.key == app.key) {
+            spaceOpen = false
+            open(app, bounds)
+            return
+        }
+        scope.launch {
+            val shortcuts = state.repo.shortcuts(app, orbitIconPx, iconBg)
+            if (shortcuts.isEmpty()) open(app, bounds)
+            else {
+                space = OpenSpace(app, bounds, shortcuts)
+                spaceOpen = true
+            }
+        }
+    }
     val host = remember(state) {
         BubbleHost(
             badge = { state.notifications.countFor(it.packageName) },
             selectedKey = { selectedKey },
-            onOpen = ::open,
+            onOpen = ::tap,
             onSelect = { selectedKey = it?.key },
         )
     }
@@ -316,6 +340,24 @@ fun HomeScreen(state: HomeState) {
                     }
                 }
             }
+        }
+
+        space?.let { s ->
+            OrbitSpace(
+                space = s,
+                open = spaceOpen,
+                badge = state.notifications.countFor(s.app.packageName),
+                top = statusTop + Spacing.s6 + Size.categoryBar,
+                bottom = navBottom,
+                onOpenApp = { r -> spaceOpen = false; open(s.app, r) },
+                onShortcut = { sc, r ->
+                    spaceOpen = false
+                    state.notifications.markAppRead(s.app.packageName)
+                    sc.open(r)
+                },
+                onClose = { spaceOpen = false },
+                onClosed = { if (!spaceOpen) space = null },
+            )
         }
 
         SearchOverlay(

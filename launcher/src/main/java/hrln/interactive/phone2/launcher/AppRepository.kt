@@ -50,6 +50,9 @@ data class LaunchableApp(
 /** An app shortcut (long-press actions) shown as a chip on the search top hit. */
 data class AppAction(val label: String, val run: () -> Unit)
 
+/** An app shortcut with its icon, for the app space's orbit. [open] takes the sphere's bounds. */
+data class AppShortcut(val id: String, val label: String, val icon: ImageBitmap?, val open: (Rect?) -> Unit)
+
 private const val NEW_FOR_MS = 3L * 24 * 60 * 60 * 1000
 
 class AppRepository(private val context: Context) {
@@ -95,15 +98,32 @@ class AppRepository(private val context: Context) {
         runCatching { launcherApps.startMainActivity(app.component, app.user, bounds, opts) }
     }
 
-    /** The app's shortcuts, when this launcher is the default home app (otherwise none). */
+    /** The app's shortcuts in its own order, when this launcher is the default home app (otherwise none). */
+    private fun shortcutInfos(app: LaunchableApp): List<ShortcutInfo> = runCatching {
+        if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList<ShortcutInfo>()
+        val q = LauncherApps.ShortcutQuery()
+            .setPackage(app.packageName)
+            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+        launcherApps.getShortcuts(q, app.user).orEmpty()
+            .filter { it.isEnabled }
+            // Manifest shortcuts first, then dynamic, each by the app's rank
+            .sortedWith(compareBy({ if (it.isDeclaredInManifest) 0 else 1 }, { it.rank }))
+    }.getOrDefault(emptyList())
+
+    /** Up to [max] shortcuts with icons rendered as spheres, for the orbit. Empty when there are none. */
+    suspend fun shortcuts(app: LaunchableApp, iconPx: Int, iconBackground: Int, max: Int = 4): List<AppShortcut> =
+        withContext(Dispatchers.Default) {
+            val dpi = context.resources.displayMetrics.densityDpi
+            shortcutInfos(app).take(max).mapNotNull { s ->
+                val label = (s.shortLabel ?: s.longLabel)?.toString() ?: return@mapNotNull null
+                val icon = runCatching { launcherApps.getShortcutIconDrawable(s, dpi) }.getOrNull()?.sphere(iconPx, iconBackground)
+                AppShortcut(s.id, label, icon) { bounds -> runCatching { launcherApps.startShortcut(s, bounds, null) } }
+            }
+        }
+
+    /** The app's shortcuts as chips (search top hit), plus App info. */
     fun actions(app: LaunchableApp): List<AppAction> {
-        val shortcuts = runCatching {
-            if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList<ShortcutInfo>()
-            val q = LauncherApps.ShortcutQuery()
-                .setPackage(app.packageName)
-                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
-            launcherApps.getShortcuts(q, app.user).orEmpty().sortedBy { it.rank }
-        }.getOrDefault(emptyList())
+        val shortcuts = shortcutInfos(app)
         val fromApp = shortcuts.take(2).mapNotNull { s ->
             val label = (s.shortLabel ?: s.longLabel)?.toString() ?: return@mapNotNull null
             AppAction(label) { runCatching { launcherApps.startShortcut(s, null, null) } }
@@ -150,8 +170,10 @@ private fun LauncherActivityInfo.isSystemApp() =
  * full-bleed (the layers are 108 units with the visible 72 in the middle, so they're drawn at 1.5×),
  * and a legacy icon sits at 70% on [background].
  */
-private fun LauncherActivityInfo.sphereIcon(px: Int, background: Int): ImageBitmap {
-    val d: Drawable = getIcon(0)
+private fun LauncherActivityInfo.sphereIcon(px: Int, background: Int): ImageBitmap = getIcon(0).sphere(px, background)
+
+private fun Drawable.sphere(px: Int, background: Int): ImageBitmap {
+    val d: Drawable = this
     val bmp: Bitmap = createBitmap(px, px)
     val c = Canvas(bmp)
     if (d is AdaptiveIconDrawable) {

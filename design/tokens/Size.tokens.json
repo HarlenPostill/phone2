@@ -167,6 +167,26 @@
     "wallpaperParallax": {
       "$type": "number",
       "$value": 0.35
+    },
+    "orbitBubble": {
+      "$type": "dimension",
+      "$value": "100px"
+    },
+    "orbitSphere": {
+      "$type": "dimension",
+      "$value": "56px"
+    },
+    "orbitSpread": {
+      "$type": "dimension",
+      "$value": "108px"
+    },
+    "orbitRise": {
+      "$type": "dimension",
+      "$value": "78px"
+    },
+    "orbitDrop": {
+      "$type": "dimension",
+      "$value": "86px"
     }
   }
 }

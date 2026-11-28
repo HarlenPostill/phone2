@@ -32,8 +32,8 @@ Instagram tapped on Home · All:
 
 - Android only shares shortcuts with the **default home app**. Before phone2 is set as home, every
   app has no shortcuts, so every tap opens the app directly.
-- Shortcut icons come from the app. They'd sit inside a sphere in the app's colour, which we'd take
-  from the icon's background layer.
+- Shortcut icons come from the app and fill the sphere the same way app icons fill bubbles. If a
+  shortcut has no icon, it uses the app's icon.
 
 ## Orbit layout
 
@@ -44,9 +44,9 @@ Instagram tapped on Home · All:
   - with 4: ±108 across (`size/orbitSpread`), 78 up (`size/orbitRise`) and 86 down (`size/orbitDrop`)
   - with 3: the two upper spots plus one straight below
   - with 2: the two upper spots
-  - with 1: straight above
+  - with 1: the upper-left spot (its name pill would hit the bubble straight above)
 - Each shortcut has a glass name pill under it, and a "Tap … again to open" pill sits below the
-  cluster.
+  cluster, centred on the screen.
 - Motion: the veil and the bubble move on `spring/firm`. Shortcuts fly out from the centre one
   after another (40 ms apart) on `spring/bouncy`, and fold back in on `spring/firm` when the orbit
   closes.
