@@ -17,7 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.dropShadow
@@ -28,47 +36,84 @@ import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 
-// The wallpaper artwork is drawn in the design file's 393 × 852 artboard units and scaled to the
-// screen, so the numbers below are artwork coordinates, not layout.
-private const val ART_W = 393f
-private const val ART_H = 852f
+// The PS3-style wallpaper: a slow ribbon of thin lines over a pastel gradient, with soft bokeh.
+// Lengths are fractions of the screen; the drift loops seamlessly every `motion/duration/ambient`.
 
-private class Bokeh(val x: Float, val y: Float, val d: Float, val alpha: Float)
+private class Bokeh(val x: Float, val y: Float, val r: Float, val alpha: Float)
 
-private val BOKEH = listOf(Bokeh(-60f, 120f, 220f, 0.35f), Bokeh(260f, 40f, 160f, 0.45f), Bokeh(210f, 560f, 260f, 0.3f), Bokeh(30f, 640f, 70f, 0.5f))
-
-private class Wave(val y: Float, val d: List<Float>, val strokeArt: Float, val alpha: Float, val tinted: Boolean)
-
-// "M0 a C b c, d e, f g S h i, 393 j" from the drawing script, offset by the wave frame's y
-private val WAVES = listOf(
-    Wave(430f, listOf(0f, 90f, 90f, 20f, 200f, 140f, 290f, 60f, 380f, 30f, 393f, 50f), 2f, 0.9f, false),
-    Wave(450f, listOf(0f, 60f, 110f, 130f, 210f, 10f, 300f, 80f, 370f, 100f, 393f, 90f), 1.5f, 0.55f, true),
-    Wave(470f, listOf(0f, 110f, 120f, 60f, 220f, 130f, 320f, 50f, 375f, 60f, 393f, 70f), 1.2f, 0.7f, false),
+// Centres and radii as fractions of width / height / width (from the design file's 393 × 852 art)
+private val BOKEH = listOf(
+    Bokeh(0.13f, 0.27f, 0.28f, 0.35f), Bokeh(0.87f, 0.14f, 0.2f, 0.45f),
+    Bokeh(0.86f, 0.81f, 0.33f, 0.3f), Bokeh(0.17f, 0.79f, 0.09f, 0.5f),
 )
+private const val LINES = 9
+private const val TAU = 6.2831855f
 
-/** The Vita wallpaper: a `vita/wallpaper…` gradient, soft white bokeh and three thin PS3-style waves. */
+/**
+ * The Vita wallpaper, after the PS3 home screen: a [colors] gradient, soft white bokeh and a ribbon
+ * of thin waves that drifts on its own and moves with [scroll] (pages swiped, fractional). Both
+ * lambdas are read while drawing, so swiping and the drift redraw without recomposing.
+ */
 @Composable
-fun VitaWallpaper(gradient: GradientPair, modifier: Modifier = Modifier) {
+fun VitaWallpaper(colors: () -> GradientPair, scroll: () -> Float, modifier: Modifier = Modifier) {
     val rim = vita.rim
-    val wave = vita.wave
+    val ink = vita.ink
+    val motion = Phone2.motion
+    val drift = rememberInfiniteTransition(label = "wallpaper")
+    val t by drift.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(motion.duration.ambient, easing = LinearEasing), RepeatMode.Restart),
+        label = "drift",
+    )
     Canvas(modifier) {
-        drawRect(gradient.brush)
-        val sx = size.width / ART_W
-        val sy = size.height / ART_H
-        scale(sx, sy, pivot = Offset.Zero) {
-            BOKEH.forEach { drawCircle(rim, radius = it.d / 2, center = Offset(it.x + it.d / 2, it.y + it.d / 2), alpha = it.alpha) }
-            WAVES.forEach { w ->
-                val v = w.d
-                val path = Path().apply {
-                    moveTo(v[0], w.y + v[1])
-                    cubicTo(v[2], w.y + v[3], v[4], w.y + v[5], v[6], w.y + v[7])
-                    // S: reflect the previous control point
-                    val rx = 2 * v[6] - v[4]
-                    val ry = 2 * (w.y + v[7]) - (w.y + v[5])
-                    cubicTo(rx, ry, v[8], w.y + v[9], v[10], w.y + v[11])
-                }
-                drawPath(path, if (w.tinted) wave else rim, alpha = w.alpha, style = Stroke(w.strokeArt))
-            }
+        val g = colors()
+        drawRect(Brush.verticalGradient(listOf(g.start, g.end)))
+        val w = size.width
+        val h = size.height
+        val shift = scroll() * w * Size.wallpaperParallax
+
+        // Bokeh drift slower than the waves, and wrap around the screen
+        BOKEH.forEach { b ->
+            val r = b.r * w
+            val span = w + 2 * r
+            val x = ((b.x * w - shift * 0.6f + r) % span + span) % span - r
+            drawCircle(rim, radius = r, center = Offset(x, b.y * h), alpha = b.alpha)
+        }
+
+        val theta = TAU * t
+        val k1 = TAU / (w * 1.7f)
+        val k2 = TAU / (w * 0.9f)
+        val k3 = TAU / (w * 2.6f)
+        val cy = h * 0.6f
+        val amp = h * 0.045f
+        val spread = h * 0.07f
+        fun y(x: Float, u: Float): Float {
+            val sx = x + shift
+            return cy +
+                amp * kotlin.math.sin(k1 * sx + theta) * (1f + 0.5f * u) +
+                amp * 0.6f * kotlin.math.sin(k2 * sx - 2 * theta + u * 1.3f) +
+                u * spread * (0.6f + 0.4f * kotlin.math.sin(k3 * sx + theta))
+        }
+        val step = w / 48f
+        fun line(u: Float) = Path().apply {
+            moveTo(0f, y(0f, u))
+            var x = step
+            while (x <= w + step) { lineTo(x, y(x, u)); x += step }
+        }
+        // Soft glow band between the outer lines, then the lines
+        val top = line(-0.5f)
+        val band = Path().apply {
+            addPath(top)
+            var x = w + step
+            while (x >= 0f) { lineTo(x, y(x, 0.5f)); x -= step }
+            close()
+        }
+        drawPath(band, rim, alpha = 0.16f)
+        val tint = lerp(g.end, ink, 0.18f)
+        repeat(LINES) { i ->
+            val u = i / (LINES - 1f) - 0.5f
+            val edge = 1f - kotlin.math.abs(u) * 1.2f
+            drawPath(line(u), if (i % 3 == 1) tint else rim, alpha = 0.35f + 0.5f * edge, style = Stroke(1f + 1.4f * edge))
         }
     }
 }

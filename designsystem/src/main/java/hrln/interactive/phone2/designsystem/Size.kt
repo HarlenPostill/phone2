@@ -46,4 +46,7 @@ object Size {
     val liveStrip = 72.dp
     val homeIndicator = 4.dp
     val pullThreshold = 88.dp
+
+    /** How far the wallpaper moves per category page, as a fraction of the screen width. */
+    const val wallpaperParallax = 0.35f
 }

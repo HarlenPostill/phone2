@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
@@ -60,16 +59,21 @@ fun HoneycombPager(
     top: Dp,
     bottom: Dp,
     modifier: Modifier = Modifier,
-    state: PagerState? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val tagOverhang = Spacing.s8
         val fit = (maxHeight - top - bottom - Size.bubble - tagOverhang) / Size.bubbleRowPitch
         val rows = (floor(fit).toInt() + 1).coerceAtLeast(1)
         val pages = remember(apps, rows) { apps.chunked(appsFor(rows)) }
-        val pager = state ?: rememberPagerState { pages.size }
+        // Scrolling down past the last page loops to the first: a copy of page 0 follows the last
+        // page, and landing on it jumps back to the real one. Up from the first page is search.
+        val loops = pages.size > 1
+        val pager = rememberPagerState { if (loops) pages.size + 1 else pages.size }
         val motion = Phone2.motion
         LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) host.onSelect(null) } }
+        LaunchedEffect(pager, pages.size) {
+            snapshotFlow { pager.settledPage }.collect { if (loops && it == pages.size) pager.scrollToPage(0) }
+        }
         VerticalPager(
             state = pager,
             beyondViewportPageCount = 1,
@@ -80,7 +84,7 @@ fun HoneycombPager(
             Box(Modifier.fillMaxSize()) {
                 var i = 0
                 var row = 0
-                val slice = pages.getOrElse(page) { emptyList() }
+                val slice = pages.getOrElse(if (pages.isEmpty()) 0 else page % pages.size) { emptyList() }
                 while (i < slice.size) {
                     val perRow = if (row % 2 == 0) 3 else 2
                     slice.subList(i, minOf(i + perRow, slice.size)).forEachIndexed { k, app ->

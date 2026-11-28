@@ -37,6 +37,7 @@ import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.AskCard
 import hrln.interactive.phone2.designsystem.components.GlassPill
+import hrln.interactive.phone2.designsystem.components.Mdi
 import hrln.interactive.phone2.designsystem.components.SearchIsland
 import hrln.interactive.phone2.designsystem.components.SearchMode
 import hrln.interactive.phone2.designsystem.components.SectionCaption
@@ -47,8 +48,9 @@ import hrln.interactive.phone2.designsystem.components.WebRow
 
 /**
  * Search (home.md › Pull down to search): the island comes down over a `vita/veil` as you pull
- * ([progress] follows the finger, then springs to 1 when [open]). App filters installed apps, Web
- * hands the query to the browser, Ask to the default assistant.
+ * ([progress] follows the finger, then springs to 1 when [open]). Auto picks an app, a link, a web
+ * search or the assistant from the query ([route]); Web always searches the web, Ask always asks the
+ * default assistant. A "↵" marks what Enter will do.
  */
 @Composable
 fun SearchOverlay(
@@ -65,7 +67,7 @@ fun SearchOverlay(
     if (!open && progress() <= 0f) return
 
     var query by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(SearchMode.App) }
+    var mode by remember { mutableStateOf(SearchMode.Auto) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -77,24 +79,28 @@ fun SearchOverlay(
             focusManager.clearFocus()
             keyboard?.hide()
             query = ""
-            mode = SearchMode.App
+            mode = SearchMode.Auto
         }
     }
 
     val q = query.trim()
     val matches = remember(q, apps) {
         if (q.isEmpty()) emptyList()
-        else apps.filter { it.label.startsWith(q, ignoreCase = true) } +
-            apps.filter { !it.label.startsWith(q, ignoreCase = true) && it.label.contains(q, ignoreCase = true) }
+        else apps.filter { matchesApp(it.label, q) } +
+            apps.filter { !matchesApp(it.label, q) && it.label.contains(q, ignoreCase = true) }
     }
-    val top = matches.firstOrNull()
+    val routeTo = remember(q, mode, apps) { route(q, mode, apps) }
+    // Web and Ask only show their one row; Auto shows everything with Enter's pick marked
+    val showApps = mode == SearchMode.Auto
+    val top = if (showApps) matches.firstOrNull() else null
     val actions = remember(top) { top?.let(repo::actions).orEmpty() }
     fun submit() {
-        when {
-            q.isEmpty() -> Unit
-            mode == SearchMode.App && top != null -> onLaunch(top)
-            mode == SearchMode.Ask -> { repo.ask(q); onClose() }
-            else -> { repo.webSearch(q); onClose() }
+        if (q.isEmpty()) return
+        when (routeTo) {
+            SearchRoute.App -> top?.let(onLaunch) ?: run { repo.webSearch(q); onClose() }
+            SearchRoute.Link -> { repo.openUrl(q); onClose() }
+            SearchRoute.Ask -> { repo.ask(q); onClose() }
+            SearchRoute.Web -> { repo.webSearch(q); onClose() }
         }
     }
 
@@ -136,6 +142,7 @@ fun SearchOverlay(
                             matched = if (app.label.startsWith(q, ignoreCase = true)) q.length else 0,
                             onOpen = { onLaunch(app) },
                             actions = actions.map { it.label to { it.run(); onClose() } },
+                            enterHint = if (routeTo == SearchRoute.App) "↵ OPENS" else null,
                         )
                     }
                 },
@@ -149,7 +156,7 @@ fun SearchOverlay(
                     Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s16).padding(top = Spacing.s14, bottom = Spacing.s24),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s14),
                 ) {
-                    val more = matches.drop(1).take(3)
+                    val more = if (showApps) matches.drop(1).take(3) else emptyList()
                     if (more.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s8)) {
                             more.forEach { app ->
@@ -160,13 +167,20 @@ fun SearchOverlay(
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s6)) {
-                        SectionCaption("Ask", Modifier.padding(horizontal = Spacing.s14))
-                        AskCard(prompt = q, detail = "Opens your assistant", onClick = { repo.ask(q); onClose() })
+                    if (mode != SearchMode.Web) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s6)) {
+                            SectionCaption("Ask", Modifier.padding(horizontal = Spacing.s14))
+                            AskCard(prompt = q, detail = "Opens your assistant", onClick = { repo.ask(q); onClose() }, enter = routeTo == SearchRoute.Ask)
+                        }
                     }
-                    Column(Modifier.padding(horizontal = Spacing.s8)) {
-                        SectionCaption("Web", Modifier.padding(horizontal = Spacing.s6, vertical = Spacing.s2))
-                        WebRow(q, onClick = { repo.webSearch(q); onClose() })
+                    if (mode != SearchMode.Ask) {
+                        Column(Modifier.padding(horizontal = Spacing.s8)) {
+                            SectionCaption("Web", Modifier.padding(horizontal = Spacing.s6, vertical = Spacing.s2))
+                            if (routeTo == SearchRoute.Link) {
+                                WebRow("Open $q", onClick = { repo.openUrl(q); onClose() }, icon = Mdi.web, enter = true)
+                            }
+                            WebRow(q, onClick = { repo.webSearch(q); onClose() }, enter = routeTo == SearchRoute.Web)
+                        }
                     }
                 }
             }

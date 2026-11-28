@@ -265,6 +265,56 @@
         "$type": "color",
         "$value": "#D9365B"
       }
+    },
+    "wallpaperUnread": {
+      "start": {
+        "$type": "color",
+        "$value": "#F4F3FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#D9D5FF"
+      }
+    },
+    "wallpaperTalk": {
+      "start": {
+        "$type": "color",
+        "$value": "#F0FAFF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#C6E8FA"
+      }
+    },
+    "wallpaperGo": {
+      "start": {
+        "$type": "color",
+        "$value": "#F1FCF5"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#C9EED8"
+      }
+    },
+    "wallpaperWork": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFF9EE"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FBE2BE"
+      }
+    },
+    "wallpaperPlay": {
+      "start": {
+        "$type": "color",
+        "$value": "#F9F2FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#E4D0FF"
+      }
     }
   }
 }

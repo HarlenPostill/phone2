@@ -124,11 +124,10 @@ private fun CaughtUp() {
 }
 
 /**
- * A space (Talk, Listen, Go, Work, Play): its apps, a live strip on Listen, and edge hints naming
- * the neighbouring categories.
+ * A space (Talk, Listen, Go, Work, Play): its apps, and a live strip on Listen.
  */
 @Composable
-fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, navBottom: Dp, index: Int, onJump: (Int) -> Unit) {
+fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, navBottom: Dp) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     Box(Modifier.fillMaxSize()) {
@@ -141,7 +140,7 @@ fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, navBott
                 BasicText("Nothing in ${space.label} yet", style = type.label.copy(color = vita.mute))
             }
         } else {
-            HoneycombPager(apps, host, top = if (strip != null) Size.gridTopSpace else Size.gridTop, bottom = navBottom + Size.pill + Spacing.s24)
+            HoneycombPager(apps, host, top = if (strip != null) Size.gridTopSpace else Size.gridTop, bottom = navBottom)
         }
         if (strip != null) {
             // Sample live item for this first pass (no media session access yet)
@@ -155,34 +154,5 @@ fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, navBott
                 modifier = Modifier.padding(horizontal = Spacing.s16).padding(top = Spacing.s14),
             )
         }
-        val prev = Category.pages.getOrNull(index - 1)
-        val next = Category.pages.getOrNull(index + 1)
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = navBottom + Spacing.s24 + Spacing.s4)
-                .padding(horizontal = Spacing.s16)
-                .graphicsLayer { alpha = 0.6f },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (prev != null) EdgeHint(prev.label, left = true) { onJump(index - 1) }
-            Box(Modifier.weight(1f))
-            if (next != null) EdgeHint(next.label, left = false) { onJump(index + 1) }
-        }
-    }
-}
-
-@Composable
-private fun EdgeHint(label: String, left: Boolean, onClick: () -> Unit) {
-    val vita = Phone2.vita
-    Row(
-        Modifier.clickable(onClick = onClick).padding(Spacing.s4),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (left) Glyph(Mdi.chevronLeft, vita.ink, Size.iconSmall)
-        BasicText(label, style = Phone2.type.vita.hint.copy(color = vita.ink, fontSize = Phone2.type.vita.badge.fontSize))
-        if (!left) Glyph(Mdi.chevronRight, vita.ink, Size.iconSmall)
     }
 }

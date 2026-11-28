@@ -12,6 +12,11 @@
       "long": {
         "$type": "duration",
         "$value": "500ms"
+      },
+      "ambient": {
+        "$type": "duration",
+        "$value": "24000ms",
+        "$description": "One loop of the wallpaper waves drifting"
       }
     },
     "easing": {
