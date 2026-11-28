@@ -5,8 +5,9 @@ over some of the neighbouring bubbles. The space offers the app itself and its s
 Instagram → Direct, so you can go straight to the reason you're opening it, without passing
 through its home feed.
 
-**Chosen: C · Orbit.** The three proposals are on the **Proposals** page of `phone2.fig`, with
-Instagram tapped on Home · All:
+**Chosen: C · Orbit.** It's drawn as **Home · App space** on the Design System page of
+`phone2.fig`. These were the three directions reviewed, each with Instagram tapped on Home · All;
+the Proposals page that held them has been removed:
 
 | Direction | What it is |
 |---|---|

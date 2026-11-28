@@ -1,7 +1,8 @@
 # Home
 
 The launcher's home screen, in the Vita bubble style. In `phone2.fig` it lives on the
-**Design System** page: five screens in a row at y = 0, with the **Foundations** and
+**Design System** page: six screens in a row at y = 0 (the sixth, Home · App space, is in
+`app-space.md`), with the **Foundations** and
 **Components** boards below them. The concept history is in `concept-05b-vita.md`.
 Screens are 393 × 852 dp.
 
