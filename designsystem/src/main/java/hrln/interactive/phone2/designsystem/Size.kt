@@ -47,6 +47,13 @@ object Size {
     val homeIndicator = 4.dp
     val pullThreshold = 88.dp
 
+    // App space · Orbit (design/specs/app-space.md)
+    val orbitBubble = 100.dp
+    val orbitSphere = 56.dp
+    val orbitSpread = 108.dp
+    val orbitRise = 78.dp
+    val orbitDrop = 86.dp
+
     /** How far the wallpaper moves per category page, as a fraction of the screen width. */
     const val wallpaperParallax = 0.35f
 }
