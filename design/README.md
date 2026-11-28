@@ -7,7 +7,7 @@ Agents and scripts drive it through OpenPencil's MCP server (`openpencil-mcp`, f
 | Path | What it's for |
 |---|---|
 | `phone2.fig` | The design file: foundations, components, screens |
-| `tokens/` | DTCG token files. The source of truth for colour and spacing, mirrored in `designsystem/` |
+| `tokens/` | DTCG token files. The source of truth for colour, spacing, size and motion, mirrored in `designsystem/` |
 | `specs/` | One spec per launcher surface |
 | `tools/` | Node helpers for OpenPencil's MCP (see below) |
 
@@ -16,10 +16,12 @@ Agents and scripts drive it through OpenPencil's MCP server (`openpencil-mcp`, f
 Token names match one-to-one across the three places they live:
 
 - `design/tokens/*.tokens.json`
-- the Color / Spacing variables in `phone2.fig`
-- `designsystem/src/main/java/.../designsystem/{Color,Spacing,Type}.kt`
+- the Color / Spacing / Size / Motion variable collections in `phone2.fig`
+- `designsystem/src/main/java/.../designsystem/{Color,VitaColors,Spacing,Size,Motion,Type}.kt`
 
-Change a token in all three in the same commit. Screens are drawn at the target phone's size in dp.
+Change a token in all three in the same commit. `import_design_tokens` with `<Collection>/<Mode>.tokens.json`
+paths updates the fig variables; it skips `duration` and `cubicBezier` tokens, so the Motion durations (FLOAT,
+ms) and easings (STRING) are set by hand. Screens are drawn at the target phone's size in dp.
 
 ## Tools
 

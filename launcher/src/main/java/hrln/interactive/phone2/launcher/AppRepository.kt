@@ -1,33 +1,163 @@
 package hrln.interactive.phone2.launcher
 
+import android.app.ActivityOptions
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
+import android.provider.Settings
+import android.view.View
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
-data class LaunchableApp(val label: String, val component: ComponentName)
+/** An installed app with a launcher icon. */
+data class LaunchableApp(
+    val label: String,
+    val component: ComponentName,
+    val user: UserHandle,
+    val icon: ImageBitmap,
+    val space: Space?,
+    /** Installed in the last [NEW_FOR_MS] and not opened since this launcher started. */
+    val isNew: Boolean,
+) {
+    val key: String = component.flattenToString() + "#" + user.hashCode()
+    val packageName: String get() = component.packageName
+}
+
+/** An app shortcut (long-press actions) shown as a chip on the search top hit. */
+data class AppAction(val label: String, val run: () -> Unit)
+
+private const val NEW_FOR_MS = 3L * 24 * 60 * 60 * 1000
 
 class AppRepository(private val context: Context) {
-    fun launchableApps(): List<LaunchableApp> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return context.packageManager
-            .queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
-            .filter { it.activityInfo.packageName != context.packageName }
-            .map {
+    private val launcherApps = context.getSystemService(LauncherApps::class.java)
+
+    /** Every launchable activity for this user, sorted by label, with its sphere icon rendered at [iconPx]. */
+    suspend fun launchableApps(iconPx: Int, iconBackground: Int): List<LaunchableApp> = withContext(Dispatchers.Default) {
+        val now = System.currentTimeMillis()
+        launcherApps.getActivityList(null, Process.myUserHandle())
+            .filter { it.componentName.packageName != context.packageName }
+            .map { info ->
+                val pkg = info.componentName.packageName
                 LaunchableApp(
-                    label = it.loadLabel(context.packageManager).toString(),
-                    component = ComponentName(it.activityInfo.packageName, it.activityInfo.name),
+                    label = info.label.toString(),
+                    component = info.componentName,
+                    user = info.user,
+                    icon = info.sphereIcon(iconPx, iconBackground),
+                    space = Spaces.classify(pkg, info.applicationInfo.category),
+                    isNew = now - info.firstInstallTime < NEW_FOR_MS && !info.isSystemApp(),
                 )
             }
             .sortedBy { it.label.lowercase() }
     }
 
-    fun launch(app: LaunchableApp) {
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(app.component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
-        )
+    /** Emits whenever an app is installed, removed or changed. */
+    fun changes(): Flow<Unit> = callbackFlow {
+        val cb = object : LauncherApps.Callback() {
+            override fun onPackageRemoved(packageName: String, user: UserHandle) { trySend(Unit) }
+            override fun onPackageAdded(packageName: String, user: UserHandle) { trySend(Unit) }
+            override fun onPackageChanged(packageName: String, user: UserHandle) { trySend(Unit) }
+            override fun onPackagesAvailable(p: Array<out String>, user: UserHandle, replacing: Boolean) { trySend(Unit) }
+            override fun onPackagesUnavailable(p: Array<out String>, user: UserHandle, replacing: Boolean) { trySend(Unit) }
+        }
+        launcherApps.registerCallback(cb, Handler(Looper.getMainLooper()))
+        awaitClose { launcherApps.unregisterCallback(cb) }
+    }.conflate()
+
+    /** Opens [app], revealing it from [bounds] (the bubble, in [view]'s window coordinates) when given. */
+    fun launch(app: LaunchableApp, view: View? = null, bounds: Rect? = null) {
+        val opts: Bundle? = if (view != null && bounds != null) {
+            ActivityOptions.makeClipRevealAnimation(view, bounds.left, bounds.top, bounds.width(), bounds.height()).toBundle()
+        } else null
+        runCatching { launcherApps.startMainActivity(app.component, app.user, bounds, opts) }
     }
+
+    /** The app's shortcuts, when this launcher is the default home app (otherwise none). */
+    fun actions(app: LaunchableApp): List<AppAction> {
+        val shortcuts = runCatching {
+            if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList<ShortcutInfo>()
+            val q = LauncherApps.ShortcutQuery()
+                .setPackage(app.packageName)
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+            launcherApps.getShortcuts(q, app.user).orEmpty().sortedBy { it.rank }
+        }.getOrDefault(emptyList())
+        val fromApp = shortcuts.take(2).mapNotNull { s ->
+            val label = (s.shortLabel ?: s.longLabel)?.toString() ?: return@mapNotNull null
+            AppAction(label) { runCatching { launcherApps.startShortcut(s, null, null) } }
+        }
+        return fromApp + AppAction("App info") { appInfo(app) }
+    }
+
+    fun appInfo(app: LaunchableApp) {
+        start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)))
+    }
+
+    /** Web: hands the query to the browser's web search. */
+    fun webSearch(query: String) {
+        if (!start(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query))) {
+            start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
+        }
+    }
+
+    /** Ask: opens the default assistant with the query; falls back to a web search. */
+    fun ask(query: String) {
+        val assist = Intent(Intent.ACTION_ASSIST).putExtra(SearchManager.QUERY, query).putExtra(Intent.EXTRA_TEXT, query)
+        if (!start(assist)) webSearch(query)
+    }
+
+    private fun start(intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+private fun LauncherActivityInfo.isSystemApp() =
+    applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+
+/**
+ * Renders the icon to fill a sphere: an adaptive icon's background and foreground layers are drawn
+ * full-bleed (the layers are 108 units with the visible 72 in the middle, so they're drawn at 1.5×),
+ * and a legacy icon sits at 70% on [background].
+ */
+private fun LauncherActivityInfo.sphereIcon(px: Int, background: Int): ImageBitmap {
+    val d: Drawable = getIcon(0)
+    val bmp: Bitmap = createBitmap(px, px)
+    val c = Canvas(bmp)
+    if (d is AdaptiveIconDrawable) {
+        val inset = px / 4
+        val bounds = Rect(-inset, -inset, px + inset, px + inset)
+        d.background?.apply { setBounds(bounds); draw(c) } ?: c.drawColor(background)
+        d.foreground?.apply { setBounds(bounds); draw(c) }
+    } else {
+        c.drawColor(background)
+        val inset = (px * 0.15f).roundToInt()
+        d.setBounds(inset, inset, px - inset, px - inset)
+        d.draw(c)
+    }
+    return bmp.asImageBitmap()
 }

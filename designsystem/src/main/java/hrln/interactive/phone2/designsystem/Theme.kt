@@ -10,6 +10,7 @@ fun Phone2Theme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
     CompositionLocalProvider(
         LocalPhone2Colors provides if (dark) DarkColors else LightColors,
         LocalPhone2Typography provides Phone2Typography(),
+        LocalPhone2Motion provides Phone2Motion(),
         content = content,
     )
 }
@@ -19,4 +20,8 @@ object Phone2 {
         @Composable @ReadOnlyComposable get() = LocalPhone2Colors.current
     val type: Phone2Typography
         @Composable @ReadOnlyComposable get() = LocalPhone2Typography.current
+    val motion: Phone2Motion
+        @Composable @ReadOnlyComposable get() = LocalPhone2Motion.current
+    val vita: VitaColors
+        @Composable @ReadOnlyComposable get() = LocalPhone2Colors.current.vita
 }

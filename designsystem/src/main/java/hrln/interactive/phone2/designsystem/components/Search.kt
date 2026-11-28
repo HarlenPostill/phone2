@@ -1,0 +1,217 @@
+package hrln.interactive.phone2.designsystem.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.Size
+import hrln.interactive.phone2.designsystem.Spacing
+
+enum class SearchMode(val label: String) { App("App"), Web("Web"), Ask("Ask") }
+
+/**
+ * Search island (Components › Search island): 34-radius glass with the Ask orb, the query, the
+ * App / Web / Ask switch and, under it, [topHit].
+ */
+@Composable
+fun SearchIsland(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    mode: SearchMode,
+    onModeChange: (SearchMode) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    placeholder: String = "Search",
+    topHit: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val type = Phone2.type.vita
+    val shape = RoundedCornerShape(Size.islandRadius)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .glass(shape, vita.pillOn.brush, vita, dropY = Spacing.s14, dropBlur = Spacing.s32, rim = vita.rim)
+            .padding(Spacing.s6),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s6),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(Size.sphereLarge - Spacing.s4).padding(start = Spacing.s2, end = Spacing.s4),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s10),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Orb(Size.sphere + Spacing.s2)
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) BasicText(placeholder, style = type.query.copy(color = vita.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = type.query.copy(color = vita.ink),
+                    cursorBrush = SolidColor(vita.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = if (mode == SearchMode.App) ImeAction.Go else ImeAction.Search),
+                    keyboardActions = KeyboardActions(onAny = { onSubmit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                )
+            }
+            ModeSwitch(mode, onModeChange)
+        }
+        topHit?.invoke(this)
+    }
+}
+
+/** App / Web / Ask (Components › App switch): the current mode is a `vita/routeOn` pill. */
+@Composable
+fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modifier = Modifier) {
+    val type = Phone2.type.vita
+    val motion = Phone2.motion
+    Row(
+        modifier.background(vita.track, CircleShape).padding(Spacing.s2 + Size.rimThin),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+    ) {
+        SearchMode.entries.forEach { m ->
+            val on by animateFloatAsState(if (m == mode) 1f else 0f, motion.spring.firm.spec(), label = "mode")
+            val text by animateColorAsState(if (m == mode) vita.rim else vita.mute, motion.tween(motion.duration.short), label = "mode text")
+            Box(
+                Modifier
+                    .background(vita.routeOn.brush, CircleShape, alpha = on)
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChange(m) }
+                    .padding(horizontal = Spacing.s10, vertical = Spacing.s4 + Size.rimThin),
+            ) { BasicText(m.label, style = type.body.copy(color = text, fontWeight = type.label.fontWeight)) }
+        }
+    }
+}
+
+/**
+ * The top hit inside the island: `vita/topHit` card with a sphere, the name with the typed part
+ * in green, "↵ OPENS", and up to three action chips.
+ */
+@Composable
+fun TopHit(
+    face: SphereFace,
+    name: String,
+    matched: Int,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: List<Pair<String, () -> Unit>> = emptyList(),
+) {
+    val type = Phone2.type.vita
+    val shape = RoundedCornerShape(Size.topHitRadius)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .glass(shape, vita.topHit.brush, vita, dropY = Dp0, dropBlur = Dp0, rim = vita.topHit.start)
+            .clickable(onClick = onOpen)
+            .padding(Spacing.s10),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s10),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s10), verticalAlignment = Alignment.CenterVertically) {
+            Sphere(face, Size.sphere - Spacing.s2)
+            BasicText(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = vita.topHitText, fontWeight = type.badge.fontWeight)) { append(name.take(matched)) }
+                    append(name.drop(matched))
+                },
+                style = type.hit.copy(color = vita.ink),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            BasicText("↵ OPENS", style = type.caption.copy(color = vita.topHitText))
+        }
+        if (actions.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
+                actions.take(3).forEach { (label, run) ->
+                    Box(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .glass(CircleShape, vita.pillOn.brush, vita, dropY = Spacing.s2, dropBlur = Spacing.s6)
+                            .clickable(onClick = run)
+                            .padding(horizontal = Spacing.s10 + Size.rimThin, vertical = Spacing.s6 + Size.rimThin),
+                    ) { BasicText(label, style = type.body.copy(color = vita.topHitAction, fontWeight = type.label.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+        }
+    }
+}
+
+/** The ASK / WEB section captions (Geist Mono 10.5, `vita/mute`). */
+@Composable
+fun SectionCaption(text: String, modifier: Modifier = Modifier) {
+    BasicText(text.uppercase(), style = Phone2.type.vita.caption.copy(color = vita.mute), modifier = modifier)
+}
+
+/** Ask card: `vita/ask` glass, the orb, the prompt and where it goes. */
+@Composable
+fun AskCard(prompt: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val type = Phone2.type.vita
+    val shape = RoundedCornerShape(Size.cardRadius)
+    PressRow(onClick, modifier
+        .fillMaxWidth()
+        .height(Size.notificationRow)
+        .glass(shape, vita.ask.brush, vita, dropY = Spacing.s8, dropBlur = Spacing.s20)
+        .padding(start = Spacing.s10, end = Spacing.s14)) {
+        Orb(Size.sphere)
+        Column(Modifier.weight(1f)) {
+            BasicText(prompt, style = type.item.copy(color = vita.askText, fontWeight = type.query.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(detail, style = type.body.copy(color = vita.askMute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Glyph(Mdi.chevronRight, vita.askMute, Size.icon + Spacing.s4)
+    }
+}
+
+/** A web row: glass "G", the suggestion, and the fill-in arrow. */
+@Composable
+fun WebRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    PressRow(onClick, modifier.fillMaxWidth().padding(horizontal = Spacing.s8, vertical = Spacing.s6 + Size.rimThin)) {
+        GlassIcon(Mdi.google)
+        BasicText(text, style = Phone2.type.vita.item.copy(color = vita.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Glyph(Mdi.arrowTopLeft, vita.mute, Size.icon)
+    }
+}
+
+@Composable
+private fun PressRow(onClick: () -> Unit, modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val motion = Phone2.motion
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) motion.pressedScale.pill else 1f, motion.spring.bouncy.spec(), label = "row press")
+    Row(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.then(modifier).clickable(interaction, null, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s12),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+private val Dp0 = androidx.compose.ui.unit.Dp.Hairline

@@ -1,0 +1,168 @@
+{
+  "size": {
+    "screenRadius": {
+      "$type": "dimension",
+      "$value": "44px"
+    },
+    "bubble": {
+      "$type": "dimension",
+      "$value": "84px"
+    },
+    "bubbleRim": {
+      "$type": "dimension",
+      "$value": "3px"
+    },
+    "bubbleRowPitch": {
+      "$type": "dimension",
+      "$value": "100px"
+    },
+    "bubbleColumnPitch": {
+      "$type": "dimension",
+      "$value": "114px"
+    },
+    "focusRing": {
+      "$type": "dimension",
+      "$value": "3px"
+    },
+    "focusGap": {
+      "$type": "dimension",
+      "$value": "7px"
+    },
+    "badge": {
+      "$type": "dimension",
+      "$value": "26px"
+    },
+    "badgeRim": {
+      "$type": "dimension",
+      "$value": "2px"
+    },
+    "tagWidth": {
+      "$type": "dimension",
+      "$value": "44px"
+    },
+    "tagHeight": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "sphere": {
+      "$type": "dimension",
+      "$value": "40px"
+    },
+    "sphereSmall": {
+      "$type": "dimension",
+      "$value": "28px"
+    },
+    "sphereLarge": {
+      "$type": "dimension",
+      "$value": "52px"
+    },
+    "sphereHero": {
+      "$type": "dimension",
+      "$value": "112px"
+    },
+    "rimThin": {
+      "$type": "dimension",
+      "$value": "1px"
+    },
+    "pill": {
+      "$type": "dimension",
+      "$value": "40px"
+    },
+    "pillSmall": {
+      "$type": "dimension",
+      "$value": "36px"
+    },
+    "countHeight": {
+      "$type": "dimension",
+      "$value": "18px"
+    },
+    "categoryBar": {
+      "$type": "dimension",
+      "$value": "44px"
+    },
+    "icon": {
+      "$type": "dimension",
+      "$value": "18px"
+    },
+    "iconSmall": {
+      "$type": "dimension",
+      "$value": "16px"
+    },
+    "pageDot": {
+      "$type": "dimension",
+      "$value": "6px"
+    },
+    "pageDotOn": {
+      "$type": "dimension",
+      "$value": "22px"
+    },
+    "pageDotsEdge": {
+      "$type": "dimension",
+      "$value": "17px"
+    },
+    "gridTop": {
+      "$type": "dimension",
+      "$value": "28px"
+    },
+    "gridTopUnread": {
+      "$type": "dimension",
+      "$value": "82px"
+    },
+    "gridTopSpace": {
+      "$type": "dimension",
+      "$value": "110px"
+    },
+    "notificationRow": {
+      "$type": "dimension",
+      "$value": "64px"
+    },
+    "sheetRowsVisible": {
+      "$type": "number",
+      "$value": 3.5
+    },
+    "unreadDot": {
+      "$type": "dimension",
+      "$value": "8px"
+    },
+    "scrollThumb": {
+      "$type": "dimension",
+      "$value": "3px"
+    },
+    "handle": {
+      "$type": "dimension",
+      "$value": "40px"
+    },
+    "handleHeight": {
+      "$type": "dimension",
+      "$value": "5px"
+    },
+    "island": {
+      "$type": "dimension",
+      "$value": "164px"
+    },
+    "islandRadius": {
+      "$type": "dimension",
+      "$value": "34px"
+    },
+    "cardRadius": {
+      "$type": "dimension",
+      "$value": "32px"
+    },
+    "topHitRadius": {
+      "$type": "dimension",
+      "$value": "28px"
+    },
+    "liveStrip": {
+      "$type": "dimension",
+      "$value": "72px"
+    },
+    "homeIndicator": {
+      "$type": "dimension",
+      "$value": "4px"
+    },
+    "pullThreshold": {
+      "$type": "dimension",
+      "$value": "88px"
+    }
+  }
+}
