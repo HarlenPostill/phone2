@@ -163,6 +163,10 @@
     "pullThreshold": {
       "$type": "dimension",
       "$value": "88px"
+    },
+    "wallpaperParallax": {
+      "$type": "number",
+      "$value": 0.35
     }
   }
 }

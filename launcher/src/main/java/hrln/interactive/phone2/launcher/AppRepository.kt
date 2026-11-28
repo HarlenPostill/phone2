@@ -122,6 +122,12 @@ class AppRepository(private val context: Context) {
         }
     }
 
+    /** Opens a link the user typed ("example.com/x" gets https://). */
+    fun openUrl(text: String) {
+        val url = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(text)) text else "https://$text"
+        if (!start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) webSearch(text)
+    }
+
     /** Ask: opens the default assistant with the query; falls back to a web search. */
     fun ask(query: String) {
         val assist = Intent(Intent.ACTION_ASSIST).putExtra(SearchManager.QUERY, query).putExtra(Intent.EXTRA_TEXT, query)

@@ -35,6 +35,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.text.rememberTextMeasurer
+import kotlin.math.roundToInt
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
@@ -42,15 +50,23 @@ import hrln.interactive.phone2.designsystem.Spacing
 /** One category in the bar. [count] shows on Unread (hidden at 0). */
 data class CategoryItem(val label: String, val icon: ImageVector, val count: Int? = null)
 
+/** How selected category [i] is (1 at the page, 0 a page or more away), on a loop of [n]. */
+fun loopNearness(position: Float, i: Int, n: Int): Float {
+    val d = kotlin.math.abs(position - i).let { if (n > 0) minOf(it, n - it) else it }
+    return (1f - d).coerceIn(0f, 1f)
+}
+
 /**
  * Category bar (Components › Category bar): the current category is a white glossy pill (40) with
  * its icon, label and count; the others are glass circles (36), and Unread is a small pill that
- * always shows its count. The pill's width follows the gentle spring as the selection moves.
+ * always shows its count. Each chip opens and closes continuously with [position] (the pager's
+ * fractional page, looping over the items), so the pill follows the finger and settles with the
+ * pager's spring instead of animating on its own.
  */
 @Composable
 fun CategoryBar(
     items: List<CategoryItem>,
-    selected: Int,
+    position: () -> Float,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,51 +75,84 @@ fun CategoryBar(
         horizontalArrangement = Arrangement.spacedBy(Spacing.s6, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items.forEachIndexed { i, item -> CategoryChip(item, i == selected) { onSelect(i) } }
-    }
-}
-
-@Composable
-private fun CategoryChip(item: CategoryItem, on: Boolean, onClick: () -> Unit) {
-    val motion = Phone2.motion
-    val type = Phone2.type.vita
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) motion.pressedScale.pill else 1f, motion.spring.bouncy.spec(), label = "chip press")
-    val height by animateDpAsState(if (on) Size.pill else Size.pillSmall, motion.spring.gentle.spec(), label = "chip height")
-    val count = item.count ?: 0
-    val shape = RoundedCornerShape(height / 2)
-    val chip = Modifier
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .height(height)
-        .widthIn(min = Size.pillSmall)
-        .then(
-            if (on) Modifier.glass(shape, vita.pillOn.brush, vita, dropY = Spacing.s4, dropBlur = Spacing.s12)
-            else Modifier.glass(shape, vita.pillOff.brush, vita, dropY = Dp.Hairline, dropBlur = Dp.Hairline, rim = vita.rim.copy(alpha = 0.8f)),
-        )
-        .clickable(interaction, indication = null, role = Role.Tab, onClickLabel = item.label, onClick = onClick)
-        .animateContentSize(motion.spring.gentle.spec())
-    Row(
-        chip.padding(horizontal = if (on) Spacing.s14 else if (count > 0) Spacing.s10 else Dp.Hairline),
-        horizontalArrangement = Arrangement.spacedBy(if (on) Spacing.s6 else Spacing.s4, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Glyph(item.icon, if (on) vita.accent else vita.ink, if (on) Size.icon else Size.iconSmall)
-        LabelSlot(on) { BasicText(item.label, style = type.label.copy(color = vita.accent)) }
-        if (count > 0) {
-            if (on) CountPill(count) else RollingCount(count, type.badge.copy(color = vita.accent))
+        items.forEachIndexed { i, item ->
+            CategoryChip(item, on = { loopNearness(position(), i, items.size) }) { onSelect(i) }
         }
     }
 }
 
 @Composable
-private fun RowScope.LabelSlot(visible: Boolean, content: @Composable () -> Unit) {
+private fun CategoryChip(item: CategoryItem, on: () -> Float, onClick: () -> Unit) {
     val motion = Phone2.motion
-    AnimatedVisibility(
-        visible,
-        enter = expandHorizontally(motion.spring.gentle.spec()) + fadeIn(motion.tween(motion.duration.short)),
-        exit = shrinkHorizontally(motion.spring.gentle.spec()) + fadeOut(motion.tween(motion.duration.short)),
-    ) { content() }
+    val type = Phone2.type.vita
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) motion.pressedScale.pill else 1f, motion.spring.bouncy.spec(), label = "chip press")
+    val count = item.count ?: 0
+    val labelStyle = type.label.copy(color = vita.accent)
+    val measurer = rememberTextMeasurer()
+    val labelSize = remember(item.label, labelStyle) { measurer.measure(item.label, labelStyle, softWrap = false).size }
+    val offRim = vita.rim.copy(alpha = 0.8f)
+    val small = Size.iconSmall / Size.icon
+
+    Layout(
+        content = {
+            Box(Modifier.glass(CircleShape, vita.pillOff.brush, vita, dropY = Dp.Hairline, dropBlur = Dp.Hairline, rim = offRim))
+            Box(Modifier.graphicsLayer { alpha = on() }.glass(CircleShape, vita.pillOn.brush, vita, dropY = Spacing.s4, dropBlur = Spacing.s12))
+            Glyph(item.icon, vita.ink, Size.icon, Modifier.graphicsLayer { val o = on(); alpha = 1f - o; val k = lerp(small, 1f, o); scaleX = k; scaleY = k })
+            Glyph(item.icon, vita.accent, Size.icon, Modifier.graphicsLayer { val o = on(); alpha = o; val k = lerp(small, 1f, o); scaleX = k; scaleY = k })
+            Box(Modifier.clipToBounds().graphicsLayer { alpha = on() * on() }) {
+                BasicText(item.label, style = labelStyle, softWrap = false, maxLines = 1, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+            }
+            if (count > 0) {
+                Box(Modifier.graphicsLayer { alpha = (1f - on() * 3f).coerceIn(0f, 1f) }) { RollingCount(count, type.badge.copy(color = vita.accent)) }
+                CountPill(count, Modifier.graphicsLayer { alpha = ((on() - 0.3f) / 0.7f).coerceIn(0f, 1f) })
+            }
+        },
+        modifier = Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interaction, indication = null, role = Role.Tab, onClickLabel = item.label, onClick = onClick),
+    ) { ms, _ ->
+        val o = on()
+        val loose = Constraints()
+        val h = lerp(Size.pillSmall, Size.pill, o).roundToPx()
+        val icon = ms[2].measure(loose)
+        val iconOn = ms[3].measure(loose)
+        val gapOn = Spacing.s6.roundToPx()
+        val gapOff = Spacing.s4.roundToPx()
+        val gap = lerp(gapOff.toFloat(), gapOn.toFloat(), o).roundToInt()
+        val labelW = (labelSize.width * o).roundToInt()
+        val label = ms[4].measure(Constraints.fixed(labelW, labelSize.height))
+        val countOff = if (count > 0) ms[5].measure(loose) else null
+        val countOn = if (count > 0) ms[6].measure(loose) else null
+        val countW = if (countOff != null && countOn != null) lerp(countOff.width.toFloat(), countOn.width.toFloat(), o).roundToInt() else 0
+        // The glyph draws at 18 but reads as 16 when off, so the off padding centres the smaller glyph
+        val iconW = lerp(Size.iconSmall.toPx(), icon.width.toFloat(), o).roundToInt()
+        val labelPart = (gapOn * o).roundToInt() + labelW
+        val countPart = if (countW > 0) gap + countW else 0
+        val content = iconW + labelPart + countPart
+        // Width moves in a straight line between closed and open, so the bar (centred) doesn't wobble
+        val countOnW = countOn?.width ?: 0
+        val countOffW = countOff?.width ?: 0
+        val wOn = icon.width + gapOn + labelSize.width + (if (count > 0) gapOn + countOnW else 0) + Spacing.s14.roundToPx() * 2
+        val wOff = if (count > 0) Size.iconSmall.roundToPx() + gapOff + countOffW + Spacing.s10.roundToPx() * 2 else Size.pillSmall.roundToPx()
+        val w = maxOf(h, lerp(wOff.toFloat(), wOn.toFloat(), o).roundToInt())
+        val bgOff = ms[0].measure(Constraints.fixed(w, h))
+        val bgOn = ms[1].measure(Constraints.fixed(w, h))
+        layout(w, h) {
+            bgOff.place(0, 0)
+            bgOn.place(0, 0)
+            val x0 = (w - content) / 2
+            val ix = x0 + (iconW - icon.width) / 2
+            icon.place(ix, (h - icon.height) / 2)
+            iconOn.place(ix, (h - iconOn.height) / 2)
+            val lx = x0 + iconW + (gapOn * o).roundToInt()
+            label.place(lx, (h - label.height) / 2)
+            val cx = x0 + iconW + labelPart + gap
+            countOff?.place(cx, (h - countOff.height) / 2)
+            countOn?.place(cx, (h - countOn.height) / 2)
+        }
+    }
 }
 
 /** The count inside the selected Unread pill (18 tall, `vita/badge`). */
@@ -129,7 +178,7 @@ fun PageDots(count: Int, position: Float, modifier: Modifier = Modifier) {
     if (count < 2) return
     Column(modifier.width(Size.pageDot), verticalArrangement = Arrangement.spacedBy(Spacing.s8), horizontalAlignment = Alignment.CenterHorizontally) {
         repeat(count) { i ->
-            val near = (1f - kotlin.math.abs(position - i)).coerceIn(0f, 1f)
+            val near = loopNearness(position, i, count)
             Box(
                 Modifier
                     .width(Size.pageDot)

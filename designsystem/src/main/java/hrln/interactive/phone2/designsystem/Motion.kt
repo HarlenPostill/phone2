@@ -20,7 +20,13 @@ data class SpringToken(val dampingRatio: Float, val stiffness: Float) {
 }
 
 @Immutable
-data class Durations(val short: Int = 150, val medium: Int = 300, val long: Int = 500)
+data class Durations(
+    val short: Int = 150,
+    val medium: Int = 300,
+    val long: Int = 500,
+    /** One loop of the wallpaper waves drifting. */
+    val ambient: Int = 24000,
+)
 
 @Immutable
 data class Easings(

@@ -9,8 +9,8 @@ Screens are 393 × 852 dp.
 
 - **Status bar**: stock Android, 40 tall. Time and notification icons on the left; wifi, signal,
   battery and % on the right.
-- **Category bar** (y 46, 44 tall): swipe left or right between category pages. **All** is the left
-  end, then **Unread**, then the spaces: Talk, Listen, Go, Work, Play.
+- **Category bar** (y 46, 44 tall): swipe left or right between category pages: **All**, **Unread**,
+  then the spaces Talk, Listen, Go, Work, Play. The pages loop: right of Play is All again.
   - The current category is a white glossy pill (40 tall) with its icon, label and, on Unread,
     the count.
   - Other categories are glass circles (36). Unread is a small pill that always shows its count;
@@ -20,7 +20,12 @@ Screens are 393 × 852 dp.
   - A badge (26) shows the unread count; a "NEW" tag marks newly installed apps; Selected is a
     3 px accent ring with a glow.
   - Each page scrolls vertically. Page dots run down the right edge (x 376), and the current one
-    is a 22-tall pill.
+    is a 22-tall pill. Scrolling down past the last page loops to the first; up from the first
+    page is pull-to-search, so it doesn't loop that way.
+- **Wallpaper** (after the PS3 home screen): a pastel gradient per category (`vita/wallpaper…`),
+  soft bokeh, and a ribbon of thin waves with a soft glow band. The waves drift on their own (one
+  loop per `motion/duration/ambient`). Swiping moves the waves and bokeh (`size/wallpaperParallax`
+  of the screen per page) and blends the hue into the next category's gradient.
 - **Pull down to search**: pulling down from the top of the list opens the search island over a
   veil (#F1F5FF at 96%).
 
@@ -31,8 +36,8 @@ Screens are 393 × 852 dp.
 | All | Every app. A "Pull down to search" hint under the bar, then the bubbles from y 118, paged vertically |
 | Unread | "12 unread" + **Mark all read**, the apps with notifications, and the reverse sheet (below) |
 | Unread (all read) | Sheet gone. "All caught up" empty state with a green check sphere (112) |
-| Space (Listen) | Tinted wallpaper (#FFF4F0 → #FFD3E0), a live strip on top (Now Playing, 72 tall), the space's apps from y 200, and edge hints naming the neighbouring categories |
-| Search | Island (369 × 164, radius 34): orb, query, App / Web / Ask switch, top hit with actions. Then app pills, Ask card, web rows and a frosted keyboard |
+| Space (Listen) | Tinted wallpaper (#FFF4F0 → #FFD3E0), a live strip on top (Now Playing, 72 tall) and the space's apps from y 200 |
+| Search | Island (369 × 164, radius 34): query, Auto / Web / Ask switch, top hit with actions. Then app pills, Ask card, web rows and the keyboard |
 
 ## Reverse sheet (Unread)
 
@@ -76,7 +81,10 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
 - Unread uses sample notifications for now (`SampleNotifications`), behind a `NotificationSource`
   interface that a NotificationListenerService can replace. The Listen "Now playing" strip is a
   sample too.
-- Search: App opens the top hit (or its shortcuts, when phone2 is the default home app). Web hands
-  the query to the browser (`ACTION_WEB_SEARCH`), and Ask to the default assistant
-  (`ACTION_ASSIST`).
+- Search modes: **Auto** reads the query. A link (`example.com`) opens; a question (ends in "?",
+  starts with what / how / can / write…, or 5+ words) goes to Ask; a one- or two-word query that
+  starts an app's name (or a word in it) opens the app; anything else is a web search. **Web**
+  always hands the query to the browser (`ACTION_WEB_SEARCH`) and **Ask** always to the default
+  assistant (`ACTION_ASSIST`). A "↵" marks the row Enter will use. Web and Ask show only their row.
+- The switch's thumb slides between modes (`spring/firm`). The island has no orb; the Ask card keeps it.
 - Long-press a bubble to select it and show its name.

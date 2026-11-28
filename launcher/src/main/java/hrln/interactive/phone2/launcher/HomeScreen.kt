@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -49,6 +48,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.core.view.WindowCompat
 import hrln.interactive.phone2.designsystem.GradientPair
+import hrln.interactive.phone2.designsystem.VitaColors
+import hrln.interactive.phone2.designsystem.components.loopNearness
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
@@ -99,7 +100,16 @@ fun HomeScreen(state: HomeState) {
     val notices = state.notifications.notices
     val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
 
-    val pager = rememberPagerState { Category.pages.size }
+    // Categories loop: a long run of pages, starting in the middle on All
+    val n = Category.pages.size
+    val startPage = n * (LOOPS / 2)
+    val pager = rememberPagerState(initialPage = startPage) { n * LOOPS }
+    val position: () -> Float = { (pager.currentPage + pager.currentPageOffsetFraction).mod(n.toFloat()) }
+    fun pageFor(i: Int): Int {
+        val current = pager.currentPage
+        val base = current - current.mod(n) + i
+        return listOf(base - n, base, base + n).minBy { kotlin.math.abs(it - current) }
+    }
     var selectedKey by remember { mutableStateOf<String?>(null) }
 
     // ── Reverse sheet: lifts with the pager's distance to Unread, and drops when all is read
@@ -111,10 +121,7 @@ fun HomeScreen(state: HomeState) {
     val sheetHeight = Spacing.s8 + Size.notificationRow * sheetRows + navBottom + Spacing.s4
     val sheetPx = with(density) { sheetHeight.toPx() }
     val radiusPx = with(density) { Size.screenRadius.toPx() }
-    val lift: () -> Float = {
-        val pos = pager.currentPage + pager.currentPageOffsetFraction
-        (1f - abs(pos - Category.UNREAD_INDEX)).coerceIn(0f, 1f) * sheetShown.value
-    }
+    val lift: () -> Float = { loopNearness(position(), Category.UNREAD_INDEX, n) * sheetShown.value }
 
     // White nav handle over the black sheet, dark over the wallpaper
     LaunchedEffect(view) {
@@ -183,7 +190,8 @@ fun HomeScreen(state: HomeState) {
     LaunchedEffect(Unit) {
         state.homePresses.collect {
             selectedKey = null
-            if (searchOpen) closeSearch() else if (pager.currentPage != 0) pager.animateScrollToPage(0, animationSpec = motion.spring.firm.spec())
+            if (searchOpen) closeSearch()
+            else if (pager.currentPage.mod(n) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
         }
     }
 
@@ -237,15 +245,15 @@ fun HomeScreen(state: HomeState) {
                     clip = true
                 },
         ) {
-            PagerWallpaper(pager)
+            PagerWallpaper(position) { pager.currentPage + pager.currentPageOffsetFraction - startPage }
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(statusTop + Spacing.s6))
                 CategoryBar(
                     items = Category.pages.map { CategoryItem(it.label, it.icon, if (it == Category.Unread) notices.size else null) },
-                    selected = pager.currentPage,
+                    position = position,
                     onSelect = { i ->
                         selectedKey = null
-                        scope.launch { pager.animateScrollToPage(i, animationSpec = motion.spring.firm.spec()) }
+                        scope.launch { pager.animateScrollToPage(pageFor(i), animationSpec = motion.spring.firm.spec()) }
                     },
                 )
                 HorizontalPager(
@@ -258,7 +266,7 @@ fun HomeScreen(state: HomeState) {
                         .nestedScroll(pullConnection)
                         .graphicsLayer { translationY = pullPx * 0.6f },
                 ) { page ->
-                    when (val c = Category.pages[page]) {
+                    when (val c = Category.pages[page.mod(n)]) {
                         Category.All -> AllPage(apps, host, navBottom)
                         Category.Unread -> UnreadPage(
                             apps = notices.map { it.packageName }.distinct().mapNotNull { appsByPackage[it]?.firstOrNull() },
@@ -267,9 +275,7 @@ fun HomeScreen(state: HomeState) {
                             reserved = sheetHeight,
                             onMarkAllRead = { state.notifications.markAllRead() },
                         )
-                        is Category.OfSpace -> SpacePage(c.space, apps.filter { it.space == c.space }, host, navBottom, page) { i ->
-                            scope.launch { pager.animateScrollToPage(i, animationSpec = motion.spring.firm.spec()) }
-                        }
+                        is Category.OfSpace -> SpacePage(c.space, apps.filter { it.space == c.space }, host, navBottom)
                     }
                 }
             }
@@ -298,14 +304,41 @@ fun HomeScreen(state: HomeState) {
     }
 }
 
-/** The wallpaper, tinted toward `vita/wallpaperListen` as the pager nears Listen. */
+/** Pages in the looping category pager (a long run that starts in the middle). */
+private const val LOOPS = 1000
+
+/**
+ * The PS3-style wallpaper: its hue moves between each category's `vita/wallpaper…` gradient as you
+ * swipe ([position], looping), and the waves and bokeh move with [scroll] (pages from the start).
+ */
 @Composable
-private fun PagerWallpaper(pager: PagerState) {
+private fun PagerWallpaper(position: () -> Float, scroll: () -> Float) {
     val vita = Phone2.vita
-    val listen = Category.pages.indexOf(Category.OfSpace(Space.Listen))
-    val t = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - listen)).coerceIn(0f, 1f)
-    val g = GradientPair(lerp(vita.wallpaper.start, vita.wallpaperListen.start, t), lerp(vita.wallpaper.end, vita.wallpaperListen.end, t))
-    VitaWallpaper(g, Modifier.fillMaxSize())
+    val gradients = remember(vita) { Category.pages.map { it.wallpaper(vita) } }
+    VitaWallpaper(
+        colors = {
+            val p = position()
+            val i = p.toInt() % gradients.size
+            val f = p - p.toInt()
+            val a = gradients[i]
+            val b = gradients[(i + 1) % gradients.size]
+            GradientPair(lerp(a.start, b.start, f), lerp(a.end, b.end, f))
+        },
+        scroll = scroll,
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+private fun Category.wallpaper(v: VitaColors): GradientPair = when (this) {
+    Category.All -> v.wallpaper
+    Category.Unread -> v.wallpaperUnread
+    is Category.OfSpace -> when (space) {
+        Space.Talk -> v.wallpaperTalk
+        Space.Listen -> v.wallpaperListen
+        Space.Go -> v.wallpaperGo
+        Space.Work -> v.wallpaperWork
+        Space.Play -> v.wallpaperPlay
+    }
 }
 
 /** The home card's outline: the screen, shortened by [cutPx], with rounded bottom corners. */
