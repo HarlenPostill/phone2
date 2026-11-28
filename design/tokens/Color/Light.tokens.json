@@ -1,8 +1,270 @@
 {
-  "background":    { "$type": "color", "$value": "#F7F7F5" },
-  "surface":       { "$type": "color", "$value": "#FFFFFF" },
-  "textPrimary":   { "$type": "color", "$value": "#111111" },
-  "textSecondary": { "$type": "color", "$value": "#6B6B6B" },
-  "accent":        { "$type": "color", "$value": "#3D5AFE" },
-  "divider":       { "$type": "color", "$value": "#E4E4E0" }
+  "background": {
+    "$type": "color",
+    "$value": "#F7F7F5"
+  },
+  "surface": {
+    "$type": "color",
+    "$value": "#FFFFFF"
+  },
+  "textPrimary": {
+    "$type": "color",
+    "$value": "#111111"
+  },
+  "textSecondary": {
+    "$type": "color",
+    "$value": "#6B6B6B"
+  },
+  "accent": {
+    "$type": "color",
+    "$value": "#3D5AFE"
+  },
+  "divider": {
+    "$type": "color",
+    "$value": "#E4E4E0"
+  },
+  "vita": {
+    "ink": {
+      "$type": "color",
+      "$value": "#0F1B3D"
+    },
+    "mute": {
+      "$type": "color",
+      "$value": "#7A86A6"
+    },
+    "accent": {
+      "$type": "color",
+      "$value": "#2563FF"
+    },
+    "sheet": {
+      "$type": "color",
+      "$value": "#05070D"
+    },
+    "sheetText": {
+      "$type": "color",
+      "$value": "#9AA3BD"
+    },
+    "sheetMute": {
+      "$type": "color",
+      "$value": "#5D6680"
+    },
+    "rim": {
+      "$type": "color",
+      "$value": "#FFFFFF"
+    },
+    "veil": {
+      "$type": "color",
+      "$value": "#F1F5FFF5"
+    },
+    "track": {
+      "$type": "color",
+      "$value": "#E8EEFF"
+    },
+    "wave": {
+      "$type": "color",
+      "$value": "#9DB8FF"
+    },
+    "listenAccent": {
+      "$type": "color",
+      "$value": "#B8264F"
+    },
+    "topHitText": {
+      "$type": "color",
+      "$value": "#14A44D"
+    },
+    "topHitAction": {
+      "$type": "color",
+      "$value": "#0C8A45"
+    },
+    "askText": {
+      "$type": "color",
+      "$value": "#2A1F66"
+    },
+    "askMute": {
+      "$type": "color",
+      "$value": "#7A6FB8"
+    },
+    "shadow": {
+      "bubble": {
+        "$type": "color",
+        "$value": "#0F1B3D40"
+      },
+      "glass": {
+        "$type": "color",
+        "$value": "#1D3F9E26"
+      },
+      "badge": {
+        "$type": "color",
+        "$value": "#1F4FE066"
+      },
+      "focus": {
+        "$type": "color",
+        "$value": "#2563FF99"
+      }
+    },
+    "light": {
+      "bounce": {
+        "$type": "color",
+        "$value": "#FFFFFF66"
+      },
+      "shine": {
+        "$type": "color",
+        "$value": "#FFFFFF8C"
+      },
+      "core": {
+        "$type": "color",
+        "$value": "#00000030"
+      }
+    },
+    "gloss": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFFB3"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FFFFFF00"
+      }
+    },
+    "wallpaper": {
+      "start": {
+        "$type": "color",
+        "$value": "#F4F8FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#CFDDFF"
+      }
+    },
+    "wallpaperListen": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFF4F0"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FFD3E0"
+      }
+    },
+    "card": {
+      "start": {
+        "$type": "color",
+        "$value": "#F4F8FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#D9E5FF"
+      }
+    },
+    "badge": {
+      "start": {
+        "$type": "color",
+        "$value": "#5C95FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#1F4FE0"
+      }
+    },
+    "orb": {
+      "start": {
+        "$type": "color",
+        "$value": "#8FB5FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#4B3DF5"
+      }
+    },
+    "topHit": {
+      "start": {
+        "$type": "color",
+        "$value": "#F1FFF6"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#D6F6E3"
+      }
+    },
+    "glass": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFFF2"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#F0F5FFE6"
+      }
+    },
+    "pillOn": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#EAF0FF"
+      }
+    },
+    "pillOff": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFFA6"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FFFFFF59"
+      }
+    },
+    "routeOn": {
+      "start": {
+        "$type": "color",
+        "$value": "#6FA0FF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#1E4FF0"
+      }
+    },
+    "success": {
+      "start": {
+        "$type": "color",
+        "$value": "#5BE584"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#1DAA52"
+      }
+    },
+    "ask": {
+      "start": {
+        "$type": "color",
+        "$value": "#F3EFFF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#E1D9FF"
+      }
+    },
+    "nowPlaying": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFFE6"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FFF1F5D9"
+      }
+    },
+    "play": {
+      "start": {
+        "$type": "color",
+        "$value": "#FF7A9C"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#D9365B"
+      }
+    }
+  }
 }

@@ -1,0 +1,49 @@
+package hrln.interactive.phone2.designsystem
+
+import androidx.compose.ui.unit.dp
+
+// Mirrors design/tokens/Size.tokens.json (`size/*`): component sizes and the home layout numbers
+// from design/specs/home.md. Vertical positions are measured from the bottom of the category bar.
+object Size {
+    val screenRadius = 44.dp
+    val bubble = 84.dp
+    val bubbleRim = 3.dp
+    val bubbleRowPitch = 100.dp
+    val bubbleColumnPitch = 114.dp
+    val focusRing = 3.dp
+    val focusGap = 7.dp
+    val badge = 26.dp
+    val badgeRim = 2.dp
+    val tagWidth = 44.dp
+    val tagHeight = 20.dp
+    val sphere = 40.dp
+    val sphereSmall = 28.dp
+    val sphereLarge = 52.dp
+    val sphereHero = 112.dp
+    val rimThin = 1.dp
+    val pill = 40.dp
+    val pillSmall = 36.dp
+    val countHeight = 18.dp
+    val categoryBar = 44.dp
+    val icon = 18.dp
+    val iconSmall = 16.dp
+    val pageDot = 6.dp
+    val pageDotOn = 22.dp
+    val pageDotsEdge = 17.dp
+    val gridTop = 28.dp
+    val gridTopUnread = 82.dp
+    val gridTopSpace = 110.dp
+    val notificationRow = 64.dp
+    const val sheetRowsVisible = 3.5f
+    val unreadDot = 8.dp
+    val scrollThumb = 3.dp
+    val handle = 40.dp
+    val handleHeight = 5.dp
+    val island = 164.dp
+    val islandRadius = 34.dp
+    val cardRadius = 32.dp
+    val topHitRadius = 28.dp
+    val liveStrip = 72.dp
+    val homeIndicator = 4.dp
+    val pullThreshold = 88.dp
+}
