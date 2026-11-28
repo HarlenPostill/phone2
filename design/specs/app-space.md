@@ -1,0 +1,57 @@
+# App space
+
+Opening an app becomes a deliberate choice. Tapping a bubble opens a small **space** for that app,
+over some of the neighbouring bubbles. The space offers the app itself and its shortcuts, such as
+Instagram → Direct, so you can go straight to the reason you're opening it, without passing
+through its home feed.
+
+**Chosen: C · Orbit.** The three proposals are on the **Proposals** page of `phone2.fig`, with
+Instagram tapped on Home · All:
+
+| Direction | What it is |
+|---|---|
+| **A · Bloom** | A glass panel grows down out of the tapped bubble and covers the rows below it. The bubble stays on top with its ring. Shortcuts are 2 × 2 cards, with an "Open Instagram" button underneath |
+| **B · Live card** | Like the Vita LiveArea: a card rises from the tapped row. It has a header with the latest notification, a big "gate" in the app's colours with **Start**, and round shortcut buttons |
+| **C · Orbit** | The bubble grows where it is, and its shortcuts fan out around it as small spheres over the neighbours. Tap the middle again to open. This is the lightest of the three, and fits about 4 shortcuts |
+
+## Behaviour (any direction)
+
+- **Tap a bubble.** If the app has shortcuts, its space opens, springing out of the bubble on
+  `spring/firm`. The rest of the home dims under `vita/veil`. If it has no shortcuts, the app
+  opens straight away, as it does now.
+- **Open the app** by tapping the bubble again, or the Open / Start button.
+- **Open a shortcut** by tapping it. Shortcuts come from the app (`LauncherApps`, both manifest and
+  dynamic), in the app's own order, up to 4.
+- **Close** by tapping outside, Back, swiping the pager, or Home.
+- **Badges:** a bubble with unread notifications can show the latest one in the space (B shows
+  it in the header).
+- **Long-press** still selects the bubble and shows its name.
+- **Search** is unchanged: its top hit already shows shortcuts as chips.
+
+## Limits
+
+- Android only shares shortcuts with the **default home app**. Before phone2 is set as home, every
+  app has no shortcuts, so every tap opens the app directly.
+- Shortcut icons come from the app. They'd sit inside a sphere in the app's colour, which we'd take
+  from the icon's background layer.
+
+## Orbit layout
+
+- The tapped bubble lifts to the cluster centre and grows to 100 (`size/orbitBubble`), with its
+  focus ring and badge. If the bubble sits near an edge, the cluster moves inwards so every
+  shortcut stays on screen, and the bubble travels there.
+- Shortcuts are 56 spheres (`size/orbitSphere`) placed around the centre:
+  - with 4: ±108 across (`size/orbitSpread`), 78 up (`size/orbitRise`) and 86 down (`size/orbitDrop`)
+  - with 3: the two upper spots plus one straight below
+  - with 2: the two upper spots
+  - with 1: straight above
+- Each shortcut has a glass name pill under it, and a "Tap … again to open" pill sits below the
+  cluster.
+- Motion: the veil and the bubble move on `spring/firm`. Shortcuts fly out from the centre one
+  after another (40 ms apart) on `spring/bouncy`, and fold back in on `spring/firm` when the orbit
+  closes.
+
+## Decisions
+
+- Apps with no shortcuts open straight away.
+- There's no double-tap shortcut: tapping again, while the orbit is open, opens the app.

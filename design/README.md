@@ -49,6 +49,8 @@ Agents: load the `openpencil` skill (`.agents/skills/openpencil`) before driving
 
 - **Changing an existing component set's variants closes the document** a few seconds later.
   Render whole `<ComponentSet>`s only.
+- **Rendering onto a page that hasn't been saved yet closes the document** a few seconds later. After
+  creating a page, run `node design/tools/save.mjs` before the first render on it.
 - **A render that calls `defineMode` makes the next `set_image_fill` close the document.** Renders
   define Light only (`tokens().defs`); dark copies switch with `set_variable_mode`.
 - Pass `page_id` on every call; `switch_page` doesn't change where the next call lands.

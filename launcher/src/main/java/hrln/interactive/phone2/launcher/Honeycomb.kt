@@ -99,7 +99,8 @@ fun HoneycombPager(
         PageDots(
             count = pages.size,
             position = pager.currentPage + pager.currentPageOffsetFraction,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = Spacing.s10),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = Spacing.s6 + Size.rimThin),
+            searchHint = true,
         )
     }
 }

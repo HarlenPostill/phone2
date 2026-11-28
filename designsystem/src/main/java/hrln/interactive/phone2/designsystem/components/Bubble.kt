@@ -37,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,7 +116,10 @@ fun Bubble(
                 Modifier
                     .align(Alignment.Center)
                     .requiredSize(d + Size.focusGap * 2)
-                    .graphicsLayer { alpha = ring; scaleX = 0.9f + 0.1f * ring; scaleY = scaleX }
+                    .graphicsLayer {
+                        alpha = ring; scaleX = 0.9f + 0.1f * ring; scaleY = scaleX
+                        compositingStrategy = CompositingStrategy.ModulateAlpha // keeps the glow unclipped
+                    }
                     .dropShadow(ringShape, Shadow(radius = Spacing.s16, color = vita.shadow.focus))
                     .border(Size.focusRing, vita.accent, ringShape),
             )
@@ -128,12 +133,13 @@ fun Bubble(
         ) {
             Face(face, d, glyphRatio = 0.48f)
             Box(Modifier.matchParentSize().sphereLights(d, vita))
-            // Crescent gloss: x .17d, y .06d, .66d × .36d
+            // Crescent gloss: an oval (x .2d, y .07d, .6d × .34d) that stays inside the rim; the fig's
+            // .66d-wide stadium pokes past the circle at its top corners and gets cut by the clip
             Box(
                 Modifier
-                    .offset(d * 0.17f, d * 0.06f)
-                    .size(d * 0.66f, d * 0.36f)
-                    .background(vita.gloss.brush, RoundedCornerShape(d * 0.18f)),
+                    .offset(d * 0.2f, d * 0.07f)
+                    .size(d * 0.6f, d * 0.34f)
+                    .background(vita.gloss.brush, OvalShape),
             )
             Box(Modifier.matchParentSize().border(Size.bubbleRim, vita.rim, CircleShape))
         }
@@ -222,3 +228,6 @@ fun Sphere(face: SphereFace, size: Dp, modifier: Modifier = Modifier, drop: andr
 fun Orb(size: Dp, modifier: Modifier = Modifier) {
     Sphere(SphereFace.Glyph(Mdi.creation, vita.orb.brush), size, modifier, drop = vita.shadow.badge)
 }
+
+/** An ellipse filling its bounds. */
+internal val OvalShape = GenericShape { size, _ -> addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)) }

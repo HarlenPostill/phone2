@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import hrln.interactive.phone2.designsystem.components.NotificationSheet
 import hrln.interactive.phone2.designsystem.components.SphereFace
 import hrln.interactive.phone2.designsystem.components.VitaWallpaper
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -100,28 +102,61 @@ fun HomeScreen(state: HomeState) {
     val notices = state.notifications.notices
     val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
 
-    // Categories loop: a long run of pages, starting in the middle on All
-    val n = Category.pages.size
-    val startPage = n * (LOOPS / 2)
-    val pager = rememberPagerState(initialPage = startPage) { n * LOOPS }
-    val position: () -> Float = { (pager.currentPage + pager.currentPageOffsetFraction).mod(n.toFloat()) }
+    // Categories loop: a long run of pages, starting in the middle on All. Unread is only a page
+    // while there's something unread.
+    var showUnread by remember { mutableStateOf(false) }
+    val pages by remember { derivedStateOf { if (showUnread) Category.pages else Category.pages - Category.Unread } }
+    val startPage = remember { (Category.pages.size - 1) * (LOOPS / 2) }
+    val pager = rememberPagerState(initialPage = startPage) { pages.size * LOOPS }
+    val position: () -> Float = { (pager.currentPage + pager.currentPageOffsetFraction).mod(pages.size.toFloat()) }
     fun pageFor(i: Int): Int {
+        val n = pages.size
         val current = pager.currentPage
         val base = current - current.mod(n) + i
         return listOf(base - n, base, base + n).minBy { kotlin.math.abs(it - current) }
     }
+    // Keeps the wallpaper still when adding or removing Unread renumbers the pages
+    var scrollBase by remember { mutableFloatStateOf(0f) }
+    suspend fun remap(change: () -> Unit) {
+        val old = pages
+        val cur = pager.currentPage
+        val category = old[cur.mod(old.size)]
+        val loop = cur / old.size
+        change()
+        val target = loop * pages.size + pages.indexOf(category).coerceAtLeast(0)
+        scrollBase += (cur - target).toFloat()
+        pager.scrollToPage(target)
+    }
     var selectedKey by remember { mutableStateOf<String?>(null) }
 
-    // ── Reverse sheet: lifts with the pager's distance to Unread, and drops when all is read
+    // ── Reverse sheet: lifts with the pager's distance to Unread. When all is read it drops, the
+    // pager slides back to All, and the Unread chip folds away.
     val hasUnread = notices.isNotEmpty()
     val sheetShown = remember { Animatable(0f) }
-    LaunchedEffect(hasUnread) { sheetShown.animateTo(if (hasUnread) 1f else 0f, motion.spring.firm.spec()) }
+    LaunchedEffect(hasUnread) {
+        if (hasUnread) {
+            if (!showUnread) remap { showUnread = true }
+            sheetShown.animateTo(1f, motion.spring.firm.spec())
+        } else {
+            // Drop the sheet and slide back to All together, so the emptied page isn't left showing
+            coroutineScope {
+                launch { sheetShown.animateTo(0f, motion.spring.firm.spec()) }
+                if (showUnread && pages[pager.currentPage.mod(pages.size)] == Category.Unread) {
+                    pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
+                }
+            }
+            if (showUnread) remap { showUnread = false }
+        }
+    }
     var sheetRows by remember { mutableFloatStateOf(Size.sheetRowsVisible) }
     if (hasUnread) sheetRows = min(notices.size.toFloat(), Size.sheetRowsVisible)
     val sheetHeight = Spacing.s8 + Size.notificationRow * sheetRows + navBottom + Spacing.s4
     val sheetPx = with(density) { sheetHeight.toPx() }
     val radiusPx = with(density) { Size.screenRadius.toPx() }
-    val lift: () -> Float = { loopNearness(position(), Category.UNREAD_INDEX, n) * sheetShown.value }
+    val lift: () -> Float = {
+        val i = pages.indexOf(Category.Unread)
+        if (i < 0) 0f else loopNearness(position(), i, pages.size) * sheetShown.value
+    }
 
     // White nav handle over the black sheet, dark over the wallpaper
     LaunchedEffect(view) {
@@ -191,7 +226,7 @@ fun HomeScreen(state: HomeState) {
         state.homePresses.collect {
             selectedKey = null
             if (searchOpen) closeSearch()
-            else if (pager.currentPage.mod(n) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
+            else if (pager.currentPage.mod(pages.size) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
         }
     }
 
@@ -245,11 +280,13 @@ fun HomeScreen(state: HomeState) {
                     clip = true
                 },
         ) {
-            PagerWallpaper(position) { pager.currentPage + pager.currentPageOffsetFraction - startPage }
+            PagerWallpaper(pages, position) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(statusTop + Spacing.s6))
                 CategoryBar(
-                    items = Category.pages.map { CategoryItem(it.label, it.icon, if (it == Category.Unread) notices.size else null) },
+                    items = Category.pages.map {
+                        CategoryItem(it.label, it.icon, if (it == Category.Unread) notices.size else null, visible = it in pages)
+                    },
                     position = position,
                     onSelect = { i ->
                         selectedKey = null
@@ -266,7 +303,7 @@ fun HomeScreen(state: HomeState) {
                         .nestedScroll(pullConnection)
                         .graphicsLayer { translationY = pullPx * 0.6f },
                 ) { page ->
-                    when (val c = Category.pages[page.mod(n)]) {
+                    when (val c = pages[page.mod(pages.size)]) {
                         Category.All -> AllPage(apps, host, navBottom)
                         Category.Unread -> UnreadPage(
                             apps = notices.map { it.packageName }.distinct().mapNotNull { appsByPackage[it]?.firstOrNull() },
@@ -279,18 +316,6 @@ fun HomeScreen(state: HomeState) {
                     }
                 }
             }
-            // Drag handle at the card's bottom edge
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer {
-                        val l = lift()
-                        translationY = -l * sheetPx - Spacing.s10.toPx()
-                        alpha = l
-                    }
-                    .size(Size.handle, Size.handleHeight)
-                    .background(vita.ink.copy(alpha = 0.18f), CircleShape),
-            )
         }
 
         SearchOverlay(
@@ -312,9 +337,9 @@ private const val LOOPS = 1000
  * swipe ([position], looping), and the waves and bokeh move with [scroll] (pages from the start).
  */
 @Composable
-private fun PagerWallpaper(position: () -> Float, scroll: () -> Float) {
+private fun PagerWallpaper(pages: List<Category>, position: () -> Float, scroll: () -> Float) {
     val vita = Phone2.vita
-    val gradients = remember(vita) { Category.pages.map { it.wallpaper(vita) } }
+    val gradients = remember(vita, pages) { pages.map { it.wallpaper(vita) } }
     VitaWallpaper(
         colors = {
             val p = position()

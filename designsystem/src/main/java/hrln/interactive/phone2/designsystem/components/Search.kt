@@ -1,9 +1,23 @@
 package hrln.interactive.phone2.designsystem.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateContentSize
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -66,15 +80,18 @@ fun SearchIsland(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
-    placeholder: String = "Search",
+    placeholders: List<String> = listOf("Search"),
+    autoPick: ImageVector? = null,
     topHit: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    val motion = Phone2.motion
     val type = Phone2.type.vita
     val shape = RoundedCornerShape(Size.islandRadius)
     Column(
         modifier
             .fillMaxWidth()
             .glass(shape, vita.pillOn.brush, vita, dropY = Spacing.s14, dropBlur = Spacing.s32, rim = vita.rim)
+            .animateContentSize(motion.spring.firm.spec())
             .padding(Spacing.s6),
         verticalArrangement = Arrangement.spacedBy(Spacing.s6),
     ) {
@@ -84,7 +101,7 @@ fun SearchIsland(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) BasicText(placeholder, style = type.query.copy(color = vita.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (query.isEmpty()) RollingPlaceholder(placeholders, type.query.copy(color = vita.mute))
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -96,10 +113,28 @@ fun SearchIsland(
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 )
             }
-            ModeSwitch(mode, onModeChange)
+            ModeSwitch(mode, onModeChange, autoPick = autoPick)
         }
         topHit?.invoke(this)
     }
+}
+
+/** Hints that roll up one after another while the query is empty (every ambient / 8). */
+@Composable
+private fun RollingPlaceholder(hints: List<String>, style: androidx.compose.ui.text.TextStyle) {
+    val motion = Phone2.motion
+    var i by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hints) {
+        while (hints.size > 1) { delay(motion.duration.ambient / 8L); i = (i + 1) % hints.size }
+    }
+    AnimatedContent(
+        targetState = hints.getOrElse(i) { "" },
+        transitionSpec = {
+            (slideInVertically(motion.spring.firm.spec()) { it } + fadeIn(motion.tween(motion.duration.medium)))
+                .togetherWith(slideOutVertically(motion.tween(motion.duration.medium)) { -it } + fadeOut(motion.tween(motion.duration.short)))
+        },
+        label = "placeholder",
+    ) { BasicText(it, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 /**
@@ -107,7 +142,7 @@ fun SearchIsland(
  * mode on the firm spring; labels change colour on `motion/duration/short`.
  */
 @Composable
-fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modifier = Modifier) {
+fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modifier = Modifier, autoPick: ImageVector? = null) {
     val type = Phone2.type.vita
     val motion = Phone2.motion
     val bounds = remember { mutableStateMapOf<SearchMode, Pair<Float, Float>>() }
@@ -121,7 +156,6 @@ fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modif
         w.animateTo(target.second, motion.spring.firm.spec())
     }
     val thumb = vita.routeOn.brush
-    val shine = vita.light.shine
     val shadow = vita.shadow.badge
     Row(
         modifier
@@ -132,7 +166,6 @@ fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modif
                 val r = CornerRadius(size.height / 2)
                 drawRoundRect(shadow.copy(alpha = shadow.alpha * 0.5f), Offset(x.value, Size.rimThin.toPx() * 2), androidx.compose.ui.geometry.Size(w.value, size.height), r)
                 drawRoundRect(thumb, Offset(x.value, 0f), androidx.compose.ui.geometry.Size(w.value, size.height), r)
-                drawRoundRect(shine, Offset(x.value + r.x * 0.5f, Size.rimThin.toPx()), androidx.compose.ui.geometry.Size(w.value - r.x, Size.rimThin.toPx() * 1.5f), CornerRadius(Size.rimThin.toPx()))
             },
         horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
     ) {
@@ -144,9 +177,36 @@ fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modif
                     .clip(CircleShape)
                     .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChange(m) }
                     .padding(horizontal = Spacing.s10, vertical = Spacing.s4 + Size.rimThin),
-            ) { BasicText(m.label, style = type.body.copy(color = text, fontWeight = type.label.fontWeight)) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s4)) {
+                    BasicText(m.label, style = type.body.copy(color = text, fontWeight = type.label.fontWeight))
+                    // Auto shows what it picked; the thumb's width follows on the firm spring
+                    if (m == SearchMode.Auto) {
+                        AnimatedContent(
+                            targetState = autoPick,
+                            transitionSpec = {
+                                (scaleIn(motion.spring.bouncy.spec()) + fadeIn(motion.tween(motion.duration.short)))
+                                    .togetherWith(scaleOut(motion.tween(motion.duration.short)) + fadeOut(motion.tween(motion.duration.short)))
+                                    .using(SizeTransform(clip = false))
+                            },
+                            label = "auto pick",
+                        ) { icon -> if (icon != null) Glyph(icon, text, Size.iconSmall - Spacing.s4) }
+                    }
+                }
+            }
         }
     }
+}
+
+/** The "↵" that marks what Enter will do; pops in on the bouncy spring. */
+@Composable
+private fun EnterMark(visible: Boolean, text: String, color: androidx.compose.ui.graphics.Color) {
+    val motion = Phone2.motion
+    AnimatedVisibility(
+        visible,
+        enter = scaleIn(motion.spring.bouncy.spec()) + fadeIn(motion.tween(motion.duration.short)),
+        exit = scaleOut(motion.tween(motion.duration.short)) + fadeOut(motion.tween(motion.duration.short)),
+    ) { BasicText(text, style = Phone2.type.vita.caption.copy(color = color)) }
 }
 
 /**
@@ -184,7 +244,7 @@ fun TopHit(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (enterHint != null) BasicText(enterHint, style = type.caption.copy(color = vita.topHitText))
+            EnterMark(enterHint != null, enterHint ?: "↵ OPENS", vita.topHitText)
         }
         if (actions.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
@@ -223,7 +283,7 @@ fun AskCard(prompt: String, detail: String, onClick: () -> Unit, modifier: Modif
             BasicText(prompt, style = type.item.copy(color = vita.askText, fontWeight = type.query.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(detail, style = type.body.copy(color = vita.askMute), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (enter) BasicText("↵", style = type.caption.copy(color = vita.askMute))
+        EnterMark(enter, "↵", vita.askMute)
         Glyph(Mdi.chevronRight, vita.askMute, Size.icon + Spacing.s4)
     }
 }
@@ -231,10 +291,15 @@ fun AskCard(prompt: String, detail: String, onClick: () -> Unit, modifier: Modif
 /** A web row: glass "G", the suggestion, and the fill-in arrow. */
 @Composable
 fun WebRow(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = Mdi.google, enter: Boolean = false) {
-    PressRow(onClick, modifier.fillMaxWidth().padding(horizontal = Spacing.s8, vertical = Spacing.s6 + Size.rimThin)) {
+    val wash by animateFloatAsState(if (enter) 1f else 0f, Phone2.motion.spring.firm.spec(), label = "web wash")
+    val washColor = vita.rim.copy(alpha = 0.55f)
+    PressRow(onClick, modifier
+        .fillMaxWidth()
+        .drawBehind { if (wash > 0f) drawRoundRect(washColor.copy(alpha = washColor.alpha * wash), cornerRadius = CornerRadius(size.height / 2)) }
+        .padding(horizontal = Spacing.s8, vertical = Spacing.s6 + Size.rimThin)) {
         GlassIcon(icon)
         BasicText(text, style = Phone2.type.vita.item.copy(color = vita.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (enter) BasicText("↵", style = Phone2.type.vita.caption.copy(color = vita.mute))
+        EnterMark(enter, "↵", vita.mute)
         Glyph(Mdi.arrowTopLeft, vita.mute, Size.icon)
     }
 }
