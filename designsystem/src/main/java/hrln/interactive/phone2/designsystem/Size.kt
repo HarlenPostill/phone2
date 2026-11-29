@@ -54,6 +54,13 @@ object Size {
     val orbitRise = 78.dp
     val orbitDrop = 86.dp
 
+    // Launcher settings (design/specs/settings.md)
+    val toggleWidth = 44.dp
+    val toggleHeight = 26.dp
+    val toggleKnob = 20.dp
+    val settingsRow = 52.dp
+    val settingsRadius = 24.dp
+
     /** How far the wallpaper moves per category page, as a fraction of the screen width. */
     const val wallpaperParallax = 0.35f
 }

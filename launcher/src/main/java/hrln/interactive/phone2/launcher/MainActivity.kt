@@ -8,6 +8,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import hrln.interactive.phone2.designsystem.LocalHapticLevel
 import hrln.interactive.phone2.designsystem.Phone2Theme
 
 class MainActivity : ComponentActivity() {
@@ -20,12 +22,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        state = HomeState(AppRepository(this), SampleNotifications())
+        val settings = LauncherSettings.get(this)
+        state = HomeState(AppRepository(this), SampleNotifications(), settings)
         // A launcher never finishes on Back; search and selection add their own handlers on top
         onBackPressedDispatcher.addCallback(this) {}
         setContent {
             // The Vita home is light only
-            Phone2Theme(dark = false) { HomeScreen(state) }
+            Phone2Theme(dark = false) {
+                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) { HomeScreen(state) }
+            }
         }
     }
 

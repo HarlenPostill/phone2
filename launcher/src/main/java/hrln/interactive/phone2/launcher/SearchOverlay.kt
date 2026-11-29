@@ -67,6 +67,7 @@ import hrln.interactive.phone2.designsystem.components.WebRow
  */
 @Composable
 fun SearchOverlay(
+    startMode: SearchMode,
     open: Boolean,
     progress: () -> Float,
     apps: List<LaunchableApp>,
@@ -80,7 +81,7 @@ fun SearchOverlay(
     if (!open && progress() <= 0f) return
 
     var query by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(SearchMode.Auto) }
+    var mode by remember { mutableStateOf(startMode) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -92,7 +93,7 @@ fun SearchOverlay(
             focusManager.clearFocus()
             keyboard?.hide()
             query = ""
-            mode = SearchMode.Auto
+            mode = startMode
         }
     }
 

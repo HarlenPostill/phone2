@@ -1,0 +1,140 @@
+package hrln.interactive.phone2.launcher
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import hrln.interactive.phone2.designsystem.HapticLevel
+import hrln.interactive.phone2.designsystem.components.SearchMode
+
+/** Where Home takes you (Settings › Home › Start on). */
+enum class StartOn(val label: String) { All("All"), Last("Last") }
+
+/** What tapping a bubble does (Settings › Apps › Tap opens). */
+enum class TapOpens(val label: String) { Shortcuts("Shortcuts"), App("App") }
+
+/**
+ * The launcher's settings (design/specs/settings.md), kept in SharedPreferences and exposed as
+ * Compose state, so Home picks up a change made in [SettingsActivity] as soon as you come back.
+ * One instance per process: [get].
+ */
+class LauncherSettings private constructor(private val prefs: SharedPreferences) {
+    var startOn by pref(StartOn.All, "startOn") { StartOn.valueOf(it) }
+    var unreadPage by pref(true, "unreadPage")
+    var hiddenSpaces by stringSet("hiddenSpaces") { names -> names.mapNotNull { n -> Space.entries.firstOrNull { it.name == n } }.toSet() }
+    var tapOpens by pref(TapOpens.Shortcuts, "tapOpens") { TapOpens.valueOf(it) }
+    var pullToSearch by pref(true, "pullToSearch")
+    var searchMode by pref(SearchMode.Auto, "searchMode") { SearchMode.valueOf(it) }
+    var movingWallpaper by pref(true, "movingWallpaper")
+    var haptics by pref(HapticLevel.Subtle, "haptics") { HapticLevel.valueOf(it) }
+    var badges by pref(true, "badges")
+
+    /** Apps hidden from the grid, by component (they stay in search). */
+    var hiddenApps by stringSet("hiddenApps") { it }
+
+    /** Per-app space, by package: a [Space] name, or [NO_SPACE] for All only. Missing = automatic. */
+    var spaceOverrides: Map<String, String> by mutableStateOf(
+        prefs.getStringSet("spaceOverrides", emptySet()).orEmpty()
+            .mapNotNull { e -> e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap(),
+    )
+        private set
+
+    // ── Collections (design/specs/collections.md)
+    var collections: List<AppCollection> by mutableStateOf(collectionsFromJson(prefs.getString("collections", null)))
+        private set
+
+    private fun saveCollections(list: List<AppCollection>) {
+        collections = list
+        prefs.edit { putString("collections", list.toJson()) }
+    }
+
+    fun collection(id: String?): AppCollection? = collections.firstOrNull { it.id == id }
+
+    /** Makes a collection (named "Collection 2"… when [name] is blank) and returns it. */
+    fun createCollection(name: String, apps: List<LaunchableApp> = emptyList()): AppCollection {
+        val c = AppCollection(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().ifEmpty { "Collection ${collections.size + 1}" },
+            icon = CollectionIcons.next(collections.map { it.icon }),
+            apps = apps.map { it.component.flattenToString() },
+        )
+        saveCollections(collections + c)
+        return c
+    }
+
+    fun updateCollection(id: String, change: (AppCollection) -> AppCollection) =
+        saveCollections(collections.map { if (it.id == id) change(it) else it })
+
+    fun deleteCollection(id: String) = saveCollections(collections.filterNot { it.id == id })
+
+    /** Adds [app] to collection [id], or takes it out. */
+    fun setInCollection(id: String, app: LaunchableApp, inIt: Boolean) = updateCollection(id) { c ->
+        val key = app.component.flattenToString()
+        c.copy(apps = if (inIt) (c.apps - key) + key else c.apps - key)
+    }
+
+    fun spaceFor(app: LaunchableApp): Space? = when (val o = spaceOverrides[app.packageName]) {
+        null -> app.space
+        NO_SPACE -> null
+        else -> Space.entries.firstOrNull { it.name == o }
+    }
+
+    fun setSpace(app: LaunchableApp, space: Space?) {
+        spaceOverrides = spaceOverrides + (app.packageName to (space?.name ?: NO_SPACE))
+        prefs.edit { putStringSet("spaceOverrides", spaceOverrides.map { "${it.key}=${it.value}" }.toSet()) }
+    }
+
+    fun setHidden(app: LaunchableApp, hidden: Boolean) {
+        val key = app.component.flattenToString()
+        hiddenApps = if (hidden) hiddenApps + key else hiddenApps - key
+    }
+
+    fun isHidden(app: LaunchableApp) = app.component.flattenToString() in hiddenApps
+
+    fun setSpaceShown(space: Space, shown: Boolean) {
+        hiddenSpaces = if (shown) hiddenSpaces - space else hiddenSpaces + space
+    }
+
+    // ── Storage: every setter writes through
+    private fun <T> pref(default: T, key: String, parse: ((String) -> T)? = null) =
+        object : kotlin.properties.ReadWriteProperty<Any?, T> {
+            @Suppress("UNCHECKED_CAST")
+            private val state = mutableStateOf(
+                when (default) {
+                    is Boolean -> prefs.getBoolean(key, default) as T
+                    else -> prefs.getString(key, null)?.let { runCatching { parse!!(it) }.getOrNull() } ?: default
+                },
+            )
+            override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): T = state.value
+            override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: T) {
+                state.value = value
+                prefs.edit {
+                    when (value) {
+                        is Boolean -> putBoolean(key, value)
+                        is Enum<*> -> putString(key, value.name)
+                        else -> putString(key, value.toString())
+                    }
+                }
+            }
+        }
+
+    private fun <T> stringSet(key: String, parse: (Set<String>) -> Set<T>) =
+        object : kotlin.properties.ReadWriteProperty<Any?, Set<T>> {
+            private val state = mutableStateOf(parse(prefs.getStringSet(key, emptySet()).orEmpty()))
+            override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): Set<T> = state.value
+            override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Set<T>) {
+                state.value = value
+                prefs.edit { putStringSet(key, value.map { if (it is Enum<*>) it.name else it.toString() }.toSet()) }
+            }
+        }
+
+    companion object {
+        const val NO_SPACE = "-"
+        @Volatile private var instance: LauncherSettings? = null
+        fun get(context: Context): LauncherSettings = instance ?: synchronized(this) {
+            instance ?: LauncherSettings(context.applicationContext.getSharedPreferences("launcher_settings", Context.MODE_PRIVATE)).also { instance = it }
+        }
+    }
+}

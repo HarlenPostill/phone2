@@ -70,7 +70,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Launcher state that outlives a composition: installed apps, notifications, Home presses. */
-class HomeState(val repo: AppRepository, val notifications: SampleNotifications) {
+class HomeState(val repo: AppRepository, val notifications: SampleNotifications, val settings: LauncherSettings) {
     var apps by mutableStateOf(emptyList<LaunchableApp>())
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }
@@ -101,14 +101,25 @@ fun HomeScreen(state: HomeState) {
         load()
         state.repo.changes().collect { load() }
     }
+    val settings = state.settings
     val apps = state.apps
+    // The grid's apps: hidden ones left out (search still has them), sorted by any space overrides
+    val gridApps = remember(apps, settings.hiddenApps, settings.spaceOverrides) {
+        apps.filterNot(settings::isHidden).map { it.copy(space = settings.spaceFor(it)) }
+    }
     val notices = state.notifications.notices
     val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
 
     // Categories loop: a long run of pages, starting in the middle on All. Unread is only a page
     // while there's something unread.
     var showUnread by remember { mutableStateOf(false) }
-    val pages by remember { derivedStateOf { if (showUnread) Category.pages else Category.pages - Category.Unread } }
+    var hiddenSpaces by remember { mutableStateOf(settings.hiddenSpaces) }
+    var collectionPages by remember { mutableStateOf(settings.collections.map(Category::OfCollection)) }
+    val pages by remember {
+        derivedStateOf {
+            (Category.pages + collectionPages).filter { c -> (c != Category.Unread || showUnread) && !(c is Category.OfSpace && c.space in hiddenSpaces) }
+        }
+    }
     val startPage = remember { (Category.pages.size - 1) * (LOOPS / 2) }
     val pager = rememberPagerState(initialPage = startPage) { pages.size * LOOPS }
     val position: () -> Float = { (pager.currentPage + pager.currentPageOffsetFraction).mod(pages.size.toFloat()) }
@@ -155,9 +166,19 @@ fun HomeScreen(state: HomeState) {
         }
     }
 
+    // Spaces turned off in Settings fold out of the pager (landing on All if you were on one)
+    LaunchedEffect(settings.hiddenSpaces) {
+        if (hiddenSpaces != settings.hiddenSpaces) remap { hiddenSpaces = settings.hiddenSpaces }
+    }
+    // Collections made or deleted (in Settings or from a long-press) add or remove their pages
+    LaunchedEffect(settings.collections.map { it.id }) {
+        val now = settings.collections.map(Category::OfCollection)
+        if (now != collectionPages) remap { collectionPages = now }
+    }
+
     // ── Reverse sheet: lifts with the pager's distance to Unread. When all is read it drops, the
     // pager slides back to All, and the Unread chip folds away.
-    val hasUnread = notices.isNotEmpty()
+    val hasUnread = notices.isNotEmpty() && settings.unreadPage
     val sheetShown = remember { Animatable(0f) }
     LaunchedEffect(hasUnread) {
         if (hasUnread) {
@@ -236,7 +257,7 @@ fun HomeScreen(state: HomeState) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f && source == NestedScrollSource.UserInput && !searchOpen) {
+                if (available.y > 0f && source == NestedScrollSource.UserInput && !searchOpen && settings.pullToSearch) {
                     pullPx += available.y * 0.5f // rubber band
                     trackPull()
                     return Offset(0f, available.y)
@@ -257,6 +278,12 @@ fun HomeScreen(state: HomeState) {
             }
         }
     }
+    // ── Add to collection: the long-press orbit's Collections action opens this picker
+    var picking by remember { mutableStateOf<LaunchableApp?>(null) }
+    fun openCollectionSettings(id: String?) {
+        view.context.startActivity(android.content.Intent(view.context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_COLLECTION, id))
+    }
+
     // ── App space (Orbit): tapping a bubble with shortcuts opens its orbit instead of the app
     var space by remember { mutableStateOf<OpenSpace?>(null) }
     var spaceOpen by remember { mutableStateOf(false) }
@@ -265,6 +292,7 @@ fun HomeScreen(state: HomeState) {
 
     BackHandler(enabled = searchOpen) { closeSearch() }
     BackHandler(enabled = !searchOpen && spaceOpen) { spaceOpen = false }
+    BackHandler(enabled = picking != null) { picking = null }
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) spaceOpen = false } }
 
     // Home pressed while home: close the orbit or search, else go back to All
@@ -272,7 +300,7 @@ fun HomeScreen(state: HomeState) {
         state.homePresses.collect {
             if (spaceOpen) spaceOpen = false
             else if (searchOpen) closeSearch()
-            else if (pager.currentPage.mod(pages.size) != 0) glideTo(pageFor(0))
+            else if (settings.startOn == StartOn.All && pager.currentPage.mod(pages.size) != 0) glideTo(pageFor(0))
         }
     }
 
@@ -283,6 +311,10 @@ fun HomeScreen(state: HomeState) {
     fun tap(app: LaunchableApp, bounds: android.graphics.Rect?) {
         if (spaceOpen && space?.app?.key == app.key) {
             spaceOpen = false
+            open(app, bounds)
+            return
+        }
+        if (settings.tapOpens == TapOpens.App) {
             open(app, bounds)
             return
         }
@@ -298,12 +330,12 @@ fun HomeScreen(state: HomeState) {
     }
     fun longPress(app: LaunchableApp, bounds: android.graphics.Rect?) {
         haptics.perform(Haptic.LongPress)
-        space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush))
+        space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush) { picking = app })
         spaceOpen = true
     }
     val host = remember(state, actionBrush) {
         BubbleHost(
-            badge = { state.notifications.countFor(it.packageName) },
+            badge = { if (settings.badges) state.notifications.countFor(it.packageName) else 0 },
             onOpen = ::tap,
             onLongPress = ::longPress,
             orbitKey = { space?.app?.key },
@@ -346,11 +378,11 @@ fun HomeScreen(state: HomeState) {
                     clip = true
                 },
         ) {
-            PagerWallpaper(pages, position) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
+            PagerWallpaper(pages, position, moving = settings.movingWallpaper) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(statusTop + Spacing.s6))
                 CategoryBar(
-                    items = Category.pages.map {
+                    items = Category.withCollections(settings.collections).map {
                         CategoryItem(it.label, it.icon, if (it == Category.Unread) notices.size else null, visible = it in pages)
                     },
                     position = position,
@@ -370,7 +402,7 @@ fun HomeScreen(state: HomeState) {
                         .graphicsLayer { translationY = pullPx * 0.6f },
                 ) { page ->
                     when (val c = pages[page.mod(pages.size)]) {
-                        Category.All -> AllPage(apps, host, navBottom)
+                        Category.All -> AllPage(gridApps, host, navBottom)
                         Category.Unread -> UnreadPage(
                             apps = notices.map { it.packageName }.distinct().mapNotNull { appsByPackage[it]?.firstOrNull() },
                             unread = notices.size,
@@ -378,7 +410,8 @@ fun HomeScreen(state: HomeState) {
                             reserved = sheetHeight,
                             onMarkAllRead = { haptics.perform(Haptic.Confirm); state.notifications.markAllRead() },
                         )
-                        is Category.OfSpace -> SpacePage(c.space, apps.filter { it.space == c.space }, host, navBottom)
+                        is Category.OfSpace -> SpacePage(c.space, gridApps.filter { it.space == c.space }, host, navBottom)
+                        is Category.OfCollection -> CollectionPage(settings.collection(c.id), gridApps, host, navBottom) { openCollectionSettings(c.id) }
                     }
                 }
             }
@@ -388,7 +421,7 @@ fun HomeScreen(state: HomeState) {
             OrbitSpace(
                 space = s,
                 open = spaceOpen,
-                badge = state.notifications.countFor(s.app.packageName),
+                badge = if (settings.badges) state.notifications.countFor(s.app.packageName) else 0,
                 top = statusTop + Spacing.s6 + Size.categoryBar,
                 bottom = navBottom,
                 onOpenApp = { r -> spaceOpen = false; open(s.app, r) },
@@ -402,7 +435,14 @@ fun HomeScreen(state: HomeState) {
             )
         }
 
+        CollectionPicker(
+            app = picking,
+            settings = settings,
+            onClose = { picking = null },
+        )
+
         SearchOverlay(
+            startMode = settings.searchMode,
             open = searchOpen,
             progress = searchProgress,
             apps = apps,
@@ -421,7 +461,7 @@ private const val LOOPS = 1000
  * swipe ([position], looping), and the waves and bokeh move with [scroll] (pages from the start).
  */
 @Composable
-private fun PagerWallpaper(pages: List<Category>, position: () -> Float, scroll: () -> Float) {
+private fun PagerWallpaper(pages: List<Category>, position: () -> Float, moving: Boolean, scroll: () -> Float) {
     val vita = Phone2.vita
     val gradients = remember(vita, pages) { pages.map { it.wallpaper(vita) } }
     VitaWallpaper(
@@ -434,6 +474,7 @@ private fun PagerWallpaper(pages: List<Category>, position: () -> Float, scroll:
             GradientPair(lerp(a.start, b.start, f), lerp(a.end, b.end, f))
         },
         scroll = scroll,
+        moving = moving,
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -441,6 +482,8 @@ private fun PagerWallpaper(pages: List<Category>, position: () -> Float, scroll:
 private fun Category.wallpaper(v: VitaColors): GradientPair = when (this) {
     Category.All -> v.wallpaper
     Category.Unread -> v.wallpaperUnread
+    // A collection borrows a space's colours, the same one every time
+    is Category.OfCollection -> listOf(v.wallpaperTalk, v.wallpaperListen, v.wallpaperGo, v.wallpaperWork, v.wallpaperPlay)[abs(id.hashCode()) % 5]
     is Category.OfSpace -> when (space) {
         Space.Talk -> v.wallpaperTalk
         Space.Listen -> v.wallpaperListen

@@ -65,12 +65,17 @@ private const val NEW_FOR_MS = 3L * 24 * 60 * 60 * 1000
 
 class AppRepository(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
+    private val home = ComponentName(context, MainActivity::class.java)
+
+    /** This launcher's own entries (Launcher settings). */
+    fun isOwn(app: LaunchableApp) = app.packageName == context.packageName
 
     /** Every launchable activity for this user, sorted by label, with its sphere icon rendered at [iconPx]. */
     suspend fun launchableApps(iconPx: Int, iconBackground: Int): List<LaunchableApp> = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
         launcherApps.getActivityList(null, Process.myUserHandle())
-            .filter { it.componentName.packageName != context.packageName }
+            // Home itself isn't an app on Home; Launcher settings is
+            .filter { it.componentName != home }
             .map { info ->
                 val pkg = info.componentName.packageName
                 LaunchableApp(
@@ -79,7 +84,7 @@ class AppRepository(private val context: Context) {
                     user = info.user,
                     icon = info.sphereIcon(iconPx, iconBackground),
                     space = Spaces.classify(pkg, info.applicationInfo.category),
-                    isNew = now - info.firstInstallTime < NEW_FOR_MS && !info.isSystemApp(),
+                    isNew = now - info.firstInstallTime < NEW_FOR_MS && !info.isSystemApp() && pkg != context.packageName,
                 )
             }
             .sortedBy { it.label.lowercase() }
@@ -140,20 +145,23 @@ class AppRepository(private val context: Context) {
     }
 
     /**
-     * The long-press actions for [app] as glyph spheres on [brush]: App info, Notifications, its
-     * store page (when the Play Store installed it) and Uninstall (when it isn't a system app).
+     * The long-press actions for [app] as glyph spheres on [brush]: Collections (when
+     * [onCollections] is given), App info, Notifications, its store page (when the Play Store
+     * installed it) and Uninstall (when it isn't a system app).
      */
-    fun systemActions(app: LaunchableApp, brush: Brush): List<AppShortcut> {
+    fun systemActions(app: LaunchableApp, brush: Brush, onCollections: (() -> Unit)? = null): List<AppShortcut> {
         val pkg = app.packageName
         val pm = context.packageManager
-        val system = runCatching { pm.getApplicationInfo(pkg, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(true)
+        val own = pkg == context.packageName
+        val system = own || runCatching { pm.getApplicationInfo(pkg, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(true)
         val fromPlay = runCatching { pm.getInstallSourceInfo(pkg).installingPackageName == PLAY_STORE }.getOrDefault(false)
         return listOfNotNull(
+            if (onCollections != null && !own) AppShortcut("collections", "Collections", SphereFace.Glyph(Mdi.folderPlus, brush)) { onCollections() } else null,
             AppShortcut("app-info", "App info", SphereFace.Glyph(Mdi.informationOutline, brush)) { appInfo(app) },
             AppShortcut("notifications", "Notifications", SphereFace.Glyph(Mdi.bell, brush)) {
                 start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
             },
-            if (fromPlay) AppShortcut("store", "Play Store", SphereFace.Glyph(Mdi.googlePlay, brush)) {
+            if (fromPlay && !own) AppShortcut("store", "Play Store", SphereFace.Glyph(Mdi.googlePlay, brush)) {
                 if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).setPackage(PLAY_STORE))) {
                     start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
                 }

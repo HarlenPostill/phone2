@@ -55,16 +55,20 @@ private const val TAU = 6.2831855f
  * lambdas are read while drawing, so swiping and the drift redraw without recomposing.
  */
 @Composable
-fun VitaWallpaper(colors: () -> GradientPair, scroll: () -> Float, modifier: Modifier = Modifier) {
+fun VitaWallpaper(colors: () -> GradientPair, scroll: () -> Float, modifier: Modifier = Modifier, moving: Boolean = true) {
     val rim = vita.rim
     val ink = vita.ink
     val motion = Phone2.motion
-    val drift = rememberInfiniteTransition(label = "wallpaper")
-    val t by drift.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(motion.duration.ambient, easing = LinearEasing), RepeatMode.Restart),
-        label = "drift",
-    )
+    // [moving] off (Settings › Look) holds the waves still; they still follow swipes
+    // (read while drawing, so the drift only redraws)
+    val drift: androidx.compose.runtime.State<Float> = if (moving) {
+        rememberInfiniteTransition(label = "wallpaper").animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(motion.duration.ambient, easing = LinearEasing), RepeatMode.Restart),
+            label = "drift",
+        )
+    } else androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val t by drift
     Canvas(modifier) {
         val g = colors()
         drawRect(Brush.verticalGradient(listOf(g.start, g.end)))

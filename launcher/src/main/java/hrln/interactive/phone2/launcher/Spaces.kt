@@ -13,7 +13,7 @@ enum class Space(val label: String, val icon: ImageVector) {
     Play("Play", Mdi.gamepadVariant),
 }
 
-/** A page of the horizontal category pager: All at the far left, then Unread, then the spaces. */
+/** A page of the horizontal category pager: All at the far left, then Unread, the spaces, then collections. */
 sealed interface Category {
     val label: String
     val icon: ImageVector
@@ -25,8 +25,17 @@ sealed interface Category {
         override val icon get() = space.icon
     }
 
+    /** A collection's page, after the spaces. The same page as long as the id matches. */
+    class OfCollection(val id: String, override val label: String, override val icon: ImageVector) : Category {
+        constructor(c: AppCollection) : this(c.id, c.name.ifBlank { "Untitled" }, c.glyph)
+        override fun equals(other: Any?) = other is OfCollection && other.id == id
+        override fun hashCode() = id.hashCode()
+    }
+
     companion object {
+        /** The built-in pages; collections follow them (see [withCollections]). */
         val pages: List<Category> = listOf(All, Unread) + Space.entries.map(::OfSpace)
+        fun withCollections(collections: List<AppCollection>): List<Category> = pages + collections.map(::OfCollection)
         val UNREAD_INDEX = pages.indexOf(Unread)
     }
 }

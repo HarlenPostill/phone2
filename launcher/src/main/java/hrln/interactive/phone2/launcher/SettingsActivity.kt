@@ -1,0 +1,329 @@
+package hrln.interactive.phone2.launcher
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import hrln.interactive.phone2.designsystem.HapticLevel
+import hrln.interactive.phone2.designsystem.LocalHapticLevel
+import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.Phone2Theme
+import hrln.interactive.phone2.designsystem.Size
+import hrln.interactive.phone2.designsystem.Spacing
+import hrln.interactive.phone2.designsystem.components.Disclosure
+import hrln.interactive.phone2.designsystem.components.GlyphSphere
+import hrln.interactive.phone2.designsystem.components.SearchMode
+import hrln.interactive.phone2.designsystem.components.Segmented
+import hrln.interactive.phone2.designsystem.components.SettingsBack
+import hrln.interactive.phone2.designsystem.components.SettingsGroup
+import hrln.interactive.phone2.designsystem.components.SettingsRow
+import hrln.interactive.phone2.designsystem.components.SettingsTitle
+import hrln.interactive.phone2.designsystem.components.SpacePicks
+import hrln.interactive.phone2.designsystem.components.Sphere
+import hrln.interactive.phone2.designsystem.components.SphereFace
+import hrln.interactive.phone2.designsystem.components.Toggle
+import hrln.interactive.phone2.designsystem.components.IconChoice
+import hrln.interactive.phone2.designsystem.components.Mdi
+import hrln.interactive.phone2.designsystem.components.SettingsTextField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+
+/**
+ * Launcher settings (design/specs/settings.md): its own bubble on Home, labelled "Launcher
+ * settings", so it also shows up in search. Changes write straight to [LauncherSettings].
+ */
+class SettingsActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_COLLECTION = "collection"
+    }
+
+    /** A collection to open straight away (from a collection page's Add apps). */
+    private val requested = mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requested.value = intent.getStringExtra(EXTRA_COLLECTION)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) requested.value = intent.getStringExtra(EXTRA_COLLECTION)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        val settings = LauncherSettings.get(this)
+        val repo = AppRepository(this)
+        setContent {
+            Phone2Theme(dark = false) {
+                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) {
+                    SettingsScreen(settings, repo, requested.value, onRequestHandled = { requested.value = null }, onDone = ::finish)
+                }
+            }
+        }
+    }
+}
+
+private enum class SettingsPage { Root, Categories, Sort, Hidden, Collection }
+
+@Composable
+fun SettingsScreen(settings: LauncherSettings, repo: AppRepository, requested: String?, onRequestHandled: () -> Unit, onDone: () -> Unit) {
+    val vita = Phone2.vita
+    val density = LocalDensity.current
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Root) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(requested) {
+        if (requested != null && settings.collection(requested) != null) { editing = requested; page = SettingsPage.Collection }
+        if (requested != null) onRequestHandled()
+    }
+    // A deleted collection's editor falls back to the list
+    if (page == SettingsPage.Collection && settings.collection(editing) == null) page = SettingsPage.Root
+    var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
+    val iconPx = with(density) { Size.sphereSmall.roundToPx() * 2 }
+    val iconBg = vita.rim.toArgb()
+    LaunchedEffect(Unit) { apps = repo.launchableApps(iconPx, iconBg).filter { !repo.isOwn(it) } }
+    BackHandler(enabled = page != SettingsPage.Root) { page = SettingsPage.Root }
+
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val motion = Phone2.motion
+    Box(Modifier.fillMaxSize().background(vita.wallpaper.brush)) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val forward = targetState != SettingsPage.Root
+                (slideInHorizontally(motion.spring.firm.spec()) { if (forward) it / 3 else -it / 3 } + fadeIn(motion.tween(motion.duration.medium)))
+                    .togetherWith(slideOutHorizontally(motion.spring.firm.spec()) { if (forward) -it / 3 else it / 3 } + fadeOut(motion.tween(motion.duration.short)))
+            },
+            label = "settings page",
+        ) { p ->
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = insets.calculateTopPadding() + Spacing.s8, bottom = insets.calculateBottomPadding() + Spacing.s24),
+            ) {
+                when (p) {
+                    SettingsPage.Root -> root(settings, apps, open = { page = it }, edit = { editing = it; page = SettingsPage.Collection }, onDone = onDone)
+                    SettingsPage.Collection -> settings.collection(editing)?.let { c -> collection(settings, c, apps, back = { page = SettingsPage.Root }) }
+                    SettingsPage.Categories -> categories(settings, back = { page = SettingsPage.Root })
+                    SettingsPage.Sort -> sort(settings, apps, back = { page = SettingsPage.Root })
+                    SettingsPage.Hidden -> hidden(settings, apps, back = { page = SettingsPage.Root })
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.header(title: String, back: (() -> Unit)?, backLabel: String = "Settings") {
+    item {
+        if (back != null) SettingsBack(back, label = backLabel) else Spacer(Modifier.height(Spacing.s32))
+        SettingsTitle(title, Modifier.padding(top = Spacing.s4, bottom = Spacing.s4))
+    }
+}
+
+private fun LazyListScope.root(settings: LauncherSettings, apps: List<LaunchableApp>, open: (SettingsPage) -> Unit, edit: (String) -> Unit, onDone: () -> Unit) {
+    header("Settings", back = onDone, backLabel = "Home")
+    item {
+        SettingsGroup("Home") {
+            SettingsRow("Start on") {
+                Segmented(StartOn.entries, settings.startOn, { settings.startOn = it }, { it.label })
+            }
+            val shown = Space.entries.count { it !in settings.hiddenSpaces }
+            SettingsRow("Categories", divider = true, onClick = { open(SettingsPage.Categories) }) { Disclosure() }
+            SettingsRow("Unread page", divider = true) {
+                Toggle(settings.unreadPage, { settings.unreadPage = it })
+            }
+        }
+    }
+    item {
+        SettingsGroup("Collections") {
+            settings.collections.forEachIndexed { i, c ->
+                val n = c.apps.size
+                SettingsRow(c.name, divider = i > 0, onClick = { edit(c.id) }, leading = { GlyphSphere(c.glyph) }) { Disclosure("$n") }
+            }
+            SettingsRow(
+                "New collection",
+                divider = settings.collections.isNotEmpty(),
+                onClick = { edit(settings.createCollection("").id) },
+                leading = { GlyphSphere(Mdi.plus) },
+            ) { Disclosure() }
+        }
+    }
+    item {
+        SettingsGroup("Apps") {
+            SettingsRow("Sort into spaces", onClick = { open(SettingsPage.Sort) }) { Disclosure() }
+            val hiddenCount = apps.count(settings::isHidden)
+            SettingsRow("Hidden apps", divider = true, onClick = { open(SettingsPage.Hidden) }) {
+                Disclosure(if (hiddenCount == 0) "None" else "$hiddenCount")
+            }
+            SettingsRow(
+                "Tap opens",
+                divider = true,
+            ) { Segmented(TapOpens.entries, settings.tapOpens, { settings.tapOpens = it }, { it.label }) }
+        }
+    }
+    item {
+        SettingsGroup("Search") {
+            SettingsRow("Pull down to search") {
+                Toggle(settings.pullToSearch, { settings.pullToSearch = it })
+            }
+            SettingsRow("Starts in", divider = true) {
+                Segmented(SearchMode.entries, settings.searchMode, { settings.searchMode = it }, { it.label })
+            }
+        }
+    }
+    item {
+        SettingsGroup("Look and feel") {
+            SettingsRow("Moving wallpaper") {
+                Toggle(settings.movingWallpaper, { settings.movingWallpaper = it })
+            }
+            SettingsRow("Haptics", divider = true) {
+                Segmented(HapticLevel.entries, settings.haptics, { settings.haptics = it }, { it.label })
+            }
+            SettingsRow("Badges", divider = true) {
+                Toggle(settings.badges, { settings.badges = it })
+            }
+        }
+    }
+    item { AboutGroup() }
+}
+
+@Composable
+private fun AboutGroup() {
+    val context = LocalContext.current
+    // Re-checked on resume, after a trip to the system's home app picker
+    var isHome by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        isHome = context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+        onPauseOrDispose {}
+    }
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
+    SettingsGroup("About") {
+        SettingsRow(
+            "Default home app",
+            onClick = { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+        ) { Disclosure(if (isHome) "phone2" else "Change") }
+        SettingsRow("Version", divider = true) {
+            BasicText(version, style = Phone2.type.vita.body.copy(color = Phone2.vita.mute))
+        }
+    }
+}
+
+private fun LazyListScope.categories(settings: LauncherSettings, back: () -> Unit) {
+    header("Categories", back)
+    item {
+        SettingsGroup("All and Unread are always on") {
+            Space.entries.forEachIndexed { i, s ->
+                val shown = s !in settings.hiddenSpaces
+                SettingsRow(s.label, divider = i > 0, leading = { GlyphSphere(s.icon, on = shown) }) {
+                    Toggle(shown, { settings.setSpaceShown(s, it) })
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.sort(settings: LauncherSettings, apps: List<LaunchableApp>, back: () -> Unit) {
+    header("Sort into spaces", back)
+    item {
+        SettingsGroup("Tap a space; tap it again for All only") {
+            apps.forEachIndexed { i, app ->
+                val space = settings.spaceFor(app)
+                SettingsRow(app.label, divider = i > 0, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {
+                    SpacePicks(Space.entries, space, { it.icon }) { settings.setSpace(app, it) }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.hidden(settings: LauncherSettings, apps: List<LaunchableApp>, back: () -> Unit) {
+    header("Hidden apps", back)
+    item {
+        SettingsGroup("Hidden apps stay in search") {
+            apps.forEachIndexed { i, app ->
+                SettingsRow(app.label, divider = i > 0, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {
+                    Toggle(settings.isHidden(app), { settings.setHidden(app, it) })
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.collection(settings: LauncherSettings, c: AppCollection, apps: List<LaunchableApp>, back: () -> Unit) {
+    header(c.name, back)
+    item {
+        SettingsGroup("Name") {
+            SettingsRow(null) {
+                SettingsTextField(c.name, { n -> settings.updateCollection(c.id) { it.copy(name = n) } }, placeholder = "Collection name", modifier = Modifier.weight(1f))
+            }
+        }
+    }
+    item {
+        SettingsGroup("Icon") {
+            CollectionIcons.all.chunked(6).forEach { line ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s8, vertical = Spacing.s4), horizontalArrangement = Arrangement.SpaceBetween) {
+                    line.forEach { (name, glyph) ->
+                        IconChoice(glyph, selected = name == c.icon) { settings.updateCollection(c.id) { it.copy(icon = name) } }
+                    }
+                }
+            }
+        }
+    }
+    item {
+        // What was in the collection when you opened it comes first; the order then holds still
+        // while you toggle, so rows don't jump under your finger
+        val opened = remember(c.id, apps) { c.apps.toSet() }
+        val ordered = remember(opened, apps) { apps.sortedBy { if (it.component.flattenToString() in opened) 0 else 1 } }
+        SettingsGroup("Apps · ${apps.count { it in c }}") {
+            ordered.forEachIndexed { i, app ->
+                SettingsRow(app.label, divider = i > 0, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {
+                    Toggle(app in c, { settings.setInCollection(c.id, app, it) })
+                }
+            }
+        }
+    }
+    item {
+        SettingsGroup(null, Modifier.padding(top = Spacing.s14)) {
+            SettingsRow("Delete collection", onClick = { settings.deleteCollection(c.id); back() }, leading = { GlyphSphere(Mdi.delete) })
+        }
+    }
+}
+
