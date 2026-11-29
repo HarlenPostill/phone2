@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 
@@ -32,14 +33,21 @@ enum class Haptic {
     Confirm,
 }
 
-class Haptics internal constructor(private val view: View) {
+/** How much the home buzzes (Settings › Feel). Full swaps the ticks and clicks for firmer ones. */
+enum class HapticLevel(val label: String) { Off("Off"), Subtle("Subtle"), Full("Full") }
+
+val LocalHapticLevel = compositionLocalOf { HapticLevel.Subtle }
+
+class Haptics internal constructor(private val view: View, private val level: HapticLevel) {
     fun perform(h: Haptic) {
+        if (level == HapticLevel.Off) return
+        val full = level == HapticLevel.Full
         val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val constant = when (h) {
-            Haptic.Tick -> HapticFeedbackConstants.CLOCK_TICK
+            Haptic.Tick -> if (full) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
             Haptic.Threshold -> if (modern) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK
             Haptic.ThresholdRelease -> if (modern) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else HapticFeedbackConstants.CLOCK_TICK
-            Haptic.Focus -> HapticFeedbackConstants.CONTEXT_CLICK
+            Haptic.Focus -> if (full) HapticFeedbackConstants.VIRTUAL_KEY else HapticFeedbackConstants.CONTEXT_CLICK
             Haptic.LongPress -> HapticFeedbackConstants.LONG_PRESS
             Haptic.Confirm -> HapticFeedbackConstants.CONFIRM
         }
@@ -50,5 +58,6 @@ class Haptics internal constructor(private val view: View) {
 @Composable
 fun rememberHaptics(): Haptics {
     val view = LocalView.current
-    return remember(view) { Haptics(view) }
+    val level = LocalHapticLevel.current
+    return remember(view, level) { Haptics(view, level) }
 }

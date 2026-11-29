@@ -138,62 +138,26 @@ private fun RollingPlaceholder(hints: List<String>, style: androidx.compose.ui.t
 }
 
 /**
- * Auto / Web / Ask (Components › App switch): a glossy `vita/routeOn` thumb slides to the chosen
- * mode on the firm spring; labels change colour on `motion/duration/short`.
+ * Auto / Web / Ask (Components › App switch): a [Segmented] whose Auto option also shows what
+ * Auto picked.
  */
 @Composable
 fun ModeSwitch(mode: SearchMode, onChange: (SearchMode) -> Unit, modifier: Modifier = Modifier, autoPick: ImageVector? = null) {
     val type = Phone2.type.vita
     val motion = Phone2.motion
-    val bounds = remember { mutableStateMapOf<SearchMode, Pair<Float, Float>>() }
-    val x = remember { Animatable(0f) }
-    val w = remember { Animatable(0f) }
-    val target = bounds[mode]
-    LaunchedEffect(mode, target) {
-        target ?: return@LaunchedEffect
-        if (w.value == 0f) { x.snapTo(target.first); w.snapTo(target.second); return@LaunchedEffect }
-        launch { x.animateTo(target.first, motion.spring.firm.spec()) }
-        w.animateTo(target.second, motion.spring.firm.spec())
-    }
-    val thumb = vita.routeOn.brush
-    val shadow = vita.shadow.badge
-    Row(
-        modifier
-            .background(vita.track, CircleShape)
-            .padding(Spacing.s2 + Size.rimThin)
-            .drawBehind {
-                if (w.value <= 0f) return@drawBehind
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(shadow.copy(alpha = shadow.alpha * 0.5f), Offset(x.value, Size.rimThin.toPx() * 2), androidx.compose.ui.geometry.Size(w.value, size.height), r)
-                drawRoundRect(thumb, Offset(x.value, 0f), androidx.compose.ui.geometry.Size(w.value, size.height), r)
-            },
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
-    ) {
-        SearchMode.entries.forEach { m ->
-            val text by animateColorAsState(if (m == mode) vita.rim else vita.mute, motion.tween(motion.duration.short), label = "mode text")
-            Box(
-                Modifier
-                    .onPlaced { bounds[m] = it.positionInParent().x to it.size.width.toFloat() }
-                    .clip(CircleShape)
-                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onChange(m) }
-                    .padding(horizontal = Spacing.s10, vertical = Spacing.s4 + Size.rimThin),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s4)) {
-                    BasicText(m.label, style = type.body.copy(color = text, fontWeight = type.label.fontWeight))
-                    // Auto shows what it picked; the thumb's width follows on the firm spring
-                    if (m == SearchMode.Auto) {
-                        AnimatedContent(
-                            targetState = autoPick,
-                            transitionSpec = {
-                                (scaleIn(motion.spring.bouncy.spec()) + fadeIn(motion.tween(motion.duration.short)))
-                                    .togetherWith(scaleOut(motion.tween(motion.duration.short)) + fadeOut(motion.tween(motion.duration.short)))
-                                    .using(SizeTransform(clip = false))
-                            },
-                            label = "auto pick",
-                        ) { icon -> if (icon != null) Glyph(icon, text, Size.iconSmall - Spacing.s4) }
-                    }
-                }
-            }
+    Segmented(SearchMode.entries, mode, onChange, modifier) { m, text ->
+        BasicText(m.label, style = type.body.copy(color = text, fontWeight = type.label.fontWeight))
+        // Auto shows what it picked; the thumb's width follows on the firm spring
+        if (m == SearchMode.Auto) {
+            AnimatedContent(
+                targetState = autoPick,
+                transitionSpec = {
+                    (scaleIn(motion.spring.bouncy.spec()) + fadeIn(motion.tween(motion.duration.short)))
+                        .togetherWith(scaleOut(motion.tween(motion.duration.short)) + fadeOut(motion.tween(motion.duration.short)))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "auto pick",
+            ) { icon -> if (icon != null) Glyph(icon, text, Size.iconSmall - Spacing.s4) }
         }
     }
 }

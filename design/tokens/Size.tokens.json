@@ -187,6 +187,26 @@
     "orbitDrop": {
       "$type": "dimension",
       "$value": "86px"
+    },
+    "toggleWidth": {
+      "$type": "dimension",
+      "$value": "44px"
+    },
+    "toggleHeight": {
+      "$type": "dimension",
+      "$value": "26px"
+    },
+    "toggleKnob": {
+      "$type": "dimension",
+      "$value": "20px"
+    },
+    "settingsRow": {
+      "$type": "dimension",
+      "$value": "52px"
+    },
+    "settingsRadius": {
+      "$type": "dimension",
+      "$value": "24px"
     }
   }
 }

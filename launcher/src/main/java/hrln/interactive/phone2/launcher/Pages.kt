@@ -111,3 +111,34 @@ fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, navBott
         }
     }
 }
+
+/**
+ * A collection's page (collections.md): its apps in the order they were added. Empty, it says so
+ * and offers Add apps, which opens the collection in Launcher settings.
+ */
+@Composable
+fun CollectionPage(collection: AppCollection?, gridApps: List<LaunchableApp>, host: BubbleHost, navBottom: Dp, onAddApps: () -> Unit) {
+    val vita = Phone2.vita
+    val type = Phone2.type.vita
+    val byKey = remember(gridApps) { gridApps.associateBy { it.component.flattenToString() } }
+    val apps = remember(collection, byKey) { collection?.apps.orEmpty().mapNotNull(byKey::get) }
+    Box(Modifier.fillMaxSize()) {
+        if (apps.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = Size.sphereHero * 2),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.s12),
+            ) {
+                BasicText("Nothing in ${collection?.name ?: "this collection"} yet", style = type.label.copy(color = vita.mute))
+                GlassPill(onClick = onAddApps) {
+                    Box(Modifier.padding(start = Spacing.s4)) { Glyph(Mdi.plus, vita.accent, Size.iconSmall) }
+                    BasicText("Add apps", style = type.body.copy(color = vita.accent, fontWeight = type.label.fontWeight))
+                }
+                BasicText("or long-press any app › Collections", style = type.body.copy(color = vita.mute))
+            }
+        } else {
+            HoneycombPager(apps, host, top = Size.gridTop, bottom = navBottom)
+        }
+    }
+}
+

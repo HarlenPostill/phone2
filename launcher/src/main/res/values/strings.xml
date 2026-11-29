@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">phone2</string>
+    <string name="settings_label">Launcher settings</string>
 </resources>

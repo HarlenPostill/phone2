@@ -31,6 +31,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,8 +77,20 @@ fun CategoryBar(
 ) {
     val motion = Phone2.motion
     val shown = items.filter { it.visible }
+    // With collections the chips can outgrow the screen: the bar then scrolls, and follows the
+    // open category so its pill stays in view. When they fit, they sit centred as before.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().height(Size.categoryBar)) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val centers = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val viewport = constraints.maxWidth
+    LaunchedEffect(shown.size) {
+        androidx.compose.runtime.snapshotFlow { kotlin.math.round(position()).toInt().mod(shown.size.coerceAtLeast(1)) }.collect { i ->
+            val c = centers[i] ?: return@collect
+            scroll.animateScrollTo((c - viewport / 2f).toInt().coerceIn(0, scroll.maxValue), motion.spring.firm.spec())
+        }
+    }
     Row(
-        modifier.fillMaxWidth().height(Size.categoryBar),
+        Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).height(Size.categoryBar).padding(horizontal = Spacing.s6),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -82,6 +98,7 @@ fun CategoryBar(
         items.forEach { item ->
             val i = shown.indexOf(item)
             AnimatedVisibility(
+                modifier = Modifier.onPlaced { if (i >= 0) centers[i] = it.positionInParent().x + it.size.width / 2f },
                 visible = item.visible,
                 enter = expandHorizontally(motion.spring.gentle.spec()) + fadeIn(motion.tween(motion.duration.medium)),
                 exit = shrinkHorizontally(motion.spring.gentle.spec()) + fadeOut(motion.tween(motion.duration.short)),
@@ -91,6 +108,7 @@ fun CategoryBar(
                 }
             }
         }
+    }
     }
 }
 
