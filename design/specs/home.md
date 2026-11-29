@@ -88,7 +88,7 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
   always hands the query to the browser (`ACTION_WEB_SEARCH`) and **Ask** always to the default
   assistant (`ACTION_ASSIST`). A "↵" marks the row Enter will use. Web and Ask show only their row.
 - The switch's thumb slides between modes (`spring/firm`). The island has no orb; the Ask card keeps it.
-- Long-press a bubble to select it and show its name.
+- Long-press a bubble to open its system actions (App info, Notifications, Play Store, Uninstall) in the orbit; see app-space.md.
 - The bubble's gloss is an oval (x .2d, y .07d, .6d × .34d) so it stays inside the rim; the fig's
   wider stadium gets cut by the circle on a real screen.
 - Search motion: the hint in the empty field rolls through "Search apps / Ask anything / Open a

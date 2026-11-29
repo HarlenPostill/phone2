@@ -22,9 +22,12 @@ import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
+import hrln.interactive.phone2.designsystem.components.Mdi
+import hrln.interactive.phone2.designsystem.components.SphereFace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -50,9 +53,14 @@ data class LaunchableApp(
 /** An app shortcut (long-press actions) shown as a chip on the search top hit. */
 data class AppAction(val label: String, val run: () -> Unit)
 
-/** An app shortcut with its icon, for the app space's orbit. [open] takes the sphere's bounds. */
-data class AppShortcut(val id: String, val label: String, val icon: ImageBitmap?, val open: (Rect?) -> Unit)
+/**
+ * Something in the app space's orbit: one of the app's shortcuts, or a system action from the
+ * long-press. [face] is null for a shortcut without an icon (the orbit uses the app's).
+ * [open] takes the sphere's bounds.
+ */
+data class AppShortcut(val id: String, val label: String, val face: SphereFace?, val open: (Rect?) -> Unit)
 
+private const val PLAY_STORE = "com.android.vending"
 private const val NEW_FOR_MS = 3L * 24 * 60 * 60 * 1000
 
 class AppRepository(private val context: Context) {
@@ -117,7 +125,7 @@ class AppRepository(private val context: Context) {
             shortcutInfos(app).take(max).mapNotNull { s ->
                 val label = (s.shortLabel ?: s.longLabel)?.toString() ?: return@mapNotNull null
                 val icon = runCatching { launcherApps.getShortcutIconDrawable(s, dpi) }.getOrNull()?.sphere(iconPx, iconBackground)
-                AppShortcut(s.id, label, icon) { bounds -> runCatching { launcherApps.startShortcut(s, bounds, null) } }
+                AppShortcut(s.id, label, icon?.let(SphereFace::Icon)) { bounds -> runCatching { launcherApps.startShortcut(s, bounds, null) } }
             }
         }
 
@@ -129,6 +137,31 @@ class AppRepository(private val context: Context) {
             AppAction(label) { runCatching { launcherApps.startShortcut(s, null, null) } }
         }
         return fromApp + AppAction("App info") { appInfo(app) }
+    }
+
+    /**
+     * The long-press actions for [app] as glyph spheres on [brush]: App info, Notifications, its
+     * store page (when the Play Store installed it) and Uninstall (when it isn't a system app).
+     */
+    fun systemActions(app: LaunchableApp, brush: Brush): List<AppShortcut> {
+        val pkg = app.packageName
+        val pm = context.packageManager
+        val system = runCatching { pm.getApplicationInfo(pkg, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.getOrDefault(true)
+        val fromPlay = runCatching { pm.getInstallSourceInfo(pkg).installingPackageName == PLAY_STORE }.getOrDefault(false)
+        return listOfNotNull(
+            AppShortcut("app-info", "App info", SphereFace.Glyph(Mdi.informationOutline, brush)) { appInfo(app) },
+            AppShortcut("notifications", "Notifications", SphereFace.Glyph(Mdi.bell, brush)) {
+                start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
+            },
+            if (fromPlay) AppShortcut("store", "Play Store", SphereFace.Glyph(Mdi.googlePlay, brush)) {
+                if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).setPackage(PLAY_STORE))) {
+                    start(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
+                }
+            } else null,
+            if (!system) AppShortcut("uninstall", "Uninstall", SphereFace.Glyph(Mdi.delete, brush)) {
+                start(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))
+            } else null,
+        )
     }
 
     fun appInfo(app: LaunchableApp) {

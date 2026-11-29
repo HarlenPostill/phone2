@@ -1,21 +1,14 @@
 package hrln.interactive.phone2.launcher
 
 import android.graphics.Rect
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,12 +19,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.Bubble
-import hrln.interactive.phone2.designsystem.components.GlassPill
 import hrln.interactive.phone2.designsystem.components.PageDots
 import hrln.interactive.phone2.designsystem.components.SphereFace
 import kotlin.math.floor
@@ -40,9 +31,9 @@ import kotlin.math.roundToInt
 /** What the grid needs from the home screen for each bubble. */
 class BubbleHost(
     val badge: (LaunchableApp) -> Int,
-    val selectedKey: () -> String?,
     val onOpen: (LaunchableApp, Rect?) -> Unit,
-    val onSelect: (LaunchableApp?) -> Unit,
+    /** Long-press: the app's system actions (App info, Notifications…) in the orbit. */
+    val onLongPress: (LaunchableApp, Rect?) -> Unit,
     /** The app whose orbit is open: its bubble is drawn by the orbit, so the grid hides it. */
     val orbitKey: () -> String? = { null },
 )
@@ -74,7 +65,6 @@ fun HoneycombPager(
         val loops = pages.isNotEmpty()
         val pager = rememberPagerState { if (loops) pages.size + 1 else pages.size }
         val motion = Phone2.motion
-        LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) host.onSelect(null) } }
         LaunchedEffect(pager, pages.size) {
             snapshotFlow { pager.settledPage }.collect { if (loops && it == pages.size) pager.scrollToPage(0) }
         }
@@ -112,33 +102,19 @@ fun HoneycombPager(
 @Composable
 private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, modifier: Modifier) {
     val bounds = remember { Rect() }
-    val selected = host.selectedKey() == app.key
     val inOrbit = host.orbitKey() == app.key
     Box(modifier.graphicsLayer { alpha = if (inOrbit) 0f else 1f }) {
         Bubble(
             face = SphereFace.Icon(app.icon),
             badge = host.badge(app),
             isNew = app.isNew,
-            selected = selected,
             contentDescription = app.label,
-            onLongClick = { host.onSelect(app) },
+            onLongClick = { host.onLongPress(app, Rect(bounds)) },
             onClick = { host.onOpen(app, Rect(bounds)) },
             modifier = Modifier.onGloballyPositioned {
                 val r = it.boundsInRoot()
                 bounds.set(r.left.roundToInt(), r.top.roundToInt(), r.right.roundToInt(), r.bottom.roundToInt())
             },
         )
-        // Long-press shows the name under the selected bubble
-        AnimatedVisibility(
-            visible = selected,
-            modifier = Modifier.align(Alignment.BottomCenter).wrapContentSize(unbounded = true)
-                .offset { IntOffset(0, (Size.tagHeight + Spacing.s4).roundToPx()) },
-            enter = scaleIn(Phone2.motion.spring.bouncy.spec()) + fadeIn(),
-            exit = scaleOut() + fadeOut(),
-        ) {
-            GlassPill(onClick = { host.onOpen(app, Rect(bounds)) }) {
-                BasicText(app.label, style = Phone2.type.vita.label.copy(color = Phone2.vita.ink), modifier = Modifier.padding(start = Spacing.s8))
-            }
-        }
     }
 }

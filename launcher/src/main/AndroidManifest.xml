@@ -9,6 +9,9 @@
         </intent>
     </queries>
 
+    <!-- Uninstall from a bubble's long-press actions -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <application
         android:label="@string/app_name"
         android:supportsRtl="true"

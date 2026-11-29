@@ -127,7 +127,6 @@ fun HomeScreen(state: HomeState) {
         scrollBase += (cur - target).toFloat()
         pager.scrollToPage(target)
     }
-    var selectedKey by remember { mutableStateOf<String?>(null) }
 
     // ── Reverse sheet: lifts with the pager's distance to Unread. When all is read it drops, the
     // pager slides back to All, and the Unread chip folds away.
@@ -174,7 +173,6 @@ fun HomeScreen(state: HomeState) {
     val searchProgress: () -> Float = { max(opened.value, (pullPx / thresholdPx).coerceIn(0f, 1f)) }
     fun openSearch() {
         searchOpen = true
-        selectedKey = null
         scope.launch {
             opened.snapTo((pullPx / thresholdPx).coerceIn(0f, 1f))
             pullPx = 0f
@@ -222,16 +220,15 @@ fun HomeScreen(state: HomeState) {
     var space by remember { mutableStateOf<OpenSpace?>(null) }
     var spaceOpen by remember { mutableStateOf(false) }
     val orbitIconPx = with(density) { Size.orbitSphere.roundToPx() }
+    val actionBrush = vita.badge.brush
 
     BackHandler(enabled = searchOpen) { closeSearch() }
     BackHandler(enabled = !searchOpen && spaceOpen) { spaceOpen = false }
-    BackHandler(enabled = !searchOpen && !spaceOpen && selectedKey != null) { selectedKey = null }
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) spaceOpen = false } }
 
     // Home pressed while home: close the orbit or search, else go back to All
     LaunchedEffect(Unit) {
         state.homePresses.collect {
-            selectedKey = null
             if (spaceOpen) spaceOpen = false
             else if (searchOpen) closeSearch()
             else if (pager.currentPage.mod(pages.size) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
@@ -239,12 +236,10 @@ fun HomeScreen(state: HomeState) {
     }
 
     fun open(app: LaunchableApp, bounds: android.graphics.Rect?) {
-        selectedKey = null
         state.notifications.markAppRead(app.packageName)
         state.repo.launch(app, view, bounds)
     }
     fun tap(app: LaunchableApp, bounds: android.graphics.Rect?) {
-        selectedKey = null
         if (spaceOpen && space?.app?.key == app.key) {
             spaceOpen = false
             open(app, bounds)
@@ -259,12 +254,16 @@ fun HomeScreen(state: HomeState) {
             }
         }
     }
-    val host = remember(state) {
+    fun longPress(app: LaunchableApp, bounds: android.graphics.Rect?) {
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush))
+        spaceOpen = true
+    }
+    val host = remember(state, actionBrush) {
         BubbleHost(
             badge = { state.notifications.countFor(it.packageName) },
-            selectedKey = { selectedKey },
             onOpen = ::tap,
-            onSelect = { selectedKey = it?.key },
+            onLongPress = ::longPress,
             orbitKey = { space?.app?.key },
         )
     }
@@ -314,7 +313,6 @@ fun HomeScreen(state: HomeState) {
                     },
                     position = position,
                     onSelect = { i ->
-                        selectedKey = null
                         scope.launch { pager.animateScrollToPage(pageFor(i), animationSpec = motion.spring.firm.spec()) }
                     },
                 )

@@ -31,7 +31,7 @@ two FLOAT variables (`…/dampingRatio`, `…/stiffness`).
 | Interaction | Tokens |
 |---|---|
 | Bubble press | Scales to `pressedScale/bubble` and back on `spring/bouncy` |
-| Bubble selected (long-press) | Ring and name pill pop in on `spring/bouncy` |
+| Bubble long-press | Opens the orbit with system actions, the same motion as a tap's shortcuts |
 | Pill, chip, Ask card, web row press | `pressedScale/pill` on `spring/bouncy` |
 | Category pager settle (swipe or tap a category; loops at both ends) | `spring/firm` snap |
 | Category pill growing and shrinking | No spring of its own: each chip's width, height, label and colour follow the pager position frame by frame, so it tracks the finger and settles with the pager's `spring/firm` |
