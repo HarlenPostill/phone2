@@ -201,7 +201,7 @@ fun OrbitSpace(
                     Rect((x - r).roundToInt(), (y - r).roundToInt(), (x + r).roundToInt(), (y + r).roundToInt())
                 }
                 Sphere(
-                    SphereFace.Icon(sc.icon ?: space.app.icon),
+                    sc.face ?: SphereFace.Icon(space.app.icon),
                     Size.orbitSphere,
                     Modifier.clip(CircleShape).clickable(enabled = open) { onShortcut(sc, rect) },
                 )

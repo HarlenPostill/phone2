@@ -26,7 +26,11 @@ the Proposals page that held them has been removed:
 - **Close** by tapping outside, Back, swiping the pager, or Home.
 - **Badges:** a bubble with unread notifications can show the latest one in the space (B shows
   it in the header).
-- **Long-press** still selects the bubble and shows its name.
+- **Long-press** opens the same orbit with the app's system actions instead of its shortcuts:
+  **App info**, **Notifications** (the app's notification settings), **Play Store** (its store
+  page, only when the Play Store installed it) and **Uninstall** (only for apps that aren't part of
+  the system). They're glyph spheres on `vita/badge` with white glyphs. There's no name pill on
+  long-press any more.
 - **Search** is unchanged: its top hit already shows shortcuts as chips.
 
 ## Limits
