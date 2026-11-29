@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
+import hrln.interactive.phone2.designsystem.Haptic
 import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.rememberHaptics
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.Bubble
@@ -65,6 +67,15 @@ fun HoneycombPager(
         val loops = pages.isNotEmpty()
         val pager = rememberPagerState { if (loops) pages.size + 1 else pages.size }
         val motion = Phone2.motion
+        // A tick per page; the jump from the copy back to the first page is silent
+        val haptics = rememberHaptics()
+        LaunchedEffect(pager, pages.size) {
+            var last = pager.currentPage
+            snapshotFlow { pager.currentPage }.collect { now ->
+                if (now != last && !(loops && last == pages.size && now == 0)) haptics.perform(Haptic.Tick)
+                last = now
+            }
+        }
         LaunchedEffect(pager, pages.size) {
             snapshotFlow { pager.settledPage }.collect { if (loops && it == pages.size) pager.scrollToPage(0) }
         }

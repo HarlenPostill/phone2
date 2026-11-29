@@ -51,7 +51,9 @@ import androidx.core.view.WindowCompat
 import hrln.interactive.phone2.designsystem.GradientPair
 import hrln.interactive.phone2.designsystem.VitaColors
 import hrln.interactive.phone2.designsystem.components.loopNearness
+import hrln.interactive.phone2.designsystem.Haptic
 import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.rememberHaptics
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.CategoryBar
@@ -83,6 +85,7 @@ fun HomeScreen(state: HomeState) {
     val motion = Phone2.motion
     val density = LocalDensity.current
     val view = LocalView.current
+    val haptics = rememberHaptics()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -115,6 +118,24 @@ fun HomeScreen(state: HomeState) {
         val base = current - current.mod(n) + i
         return listOf(base - n, base, base + n).minBy { kotlin.math.abs(it - current) }
     }
+    // A tick each time the category under the finger changes. Scrolls the launcher makes itself
+    // (a chip tap, Home, the sheet dropping) are [quiet]: a chip tap ticks once on its own.
+    var quiet by remember { mutableStateOf(false) }
+    val ticked = remember { arrayOf<Category?>(null) }
+    suspend fun glideTo(page: Int) {
+        quiet = true
+        try { pager.animateScrollToPage(page, animationSpec = motion.spring.firm.spec()) } finally {
+            quiet = false
+            ticked[0] = pages[pager.currentPage.mod(pages.size)]
+        }
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pages[pager.currentPage.mod(pages.size)] }.collect { c ->
+            if (quiet) return@collect
+            if (ticked[0] != null && c != ticked[0]) haptics.perform(Haptic.Tick)
+            ticked[0] = c
+        }
+    }
     // Keeps the wallpaper still when adding or removing Unread renumbers the pages
     var scrollBase by remember { mutableFloatStateOf(0f) }
     suspend fun remap(change: () -> Unit) {
@@ -122,10 +143,16 @@ fun HomeScreen(state: HomeState) {
         val cur = pager.currentPage
         val category = old[cur.mod(old.size)]
         val loop = cur / old.size
-        change()
-        val target = loop * pages.size + pages.indexOf(category).coerceAtLeast(0)
-        scrollBase += (cur - target).toFloat()
-        pager.scrollToPage(target)
+        quiet = true
+        try {
+            change()
+            val target = loop * pages.size + pages.indexOf(category).coerceAtLeast(0)
+            scrollBase += (cur - target).toFloat()
+            pager.scrollToPage(target)
+        } finally {
+            quiet = false
+            ticked[0] = category
+        }
     }
 
     // ── Reverse sheet: lifts with the pager's distance to Unread. When all is read it drops, the
@@ -141,7 +168,7 @@ fun HomeScreen(state: HomeState) {
             coroutineScope {
                 launch { sheetShown.animateTo(0f, motion.spring.firm.spec()) }
                 if (showUnread && pages[pager.currentPage.mod(pages.size)] == Category.Unread) {
-                    pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
+                    glideTo(pageFor(0))
                 }
             }
             if (showUnread) remap { showUnread = false }
@@ -171,7 +198,18 @@ fun HomeScreen(state: HomeState) {
     val opened = remember { Animatable(0f) }
     var searchOpen by remember { mutableStateOf(false) }
     val searchProgress: () -> Float = { max(opened.value, (pullPx / thresholdPx).coerceIn(0f, 1f)) }
+    // Pull to search: a threshold haptic as the pull passes 88 and a softer one if it goes back
+    var pastThreshold by remember { mutableStateOf(false) }
+    fun trackPull() {
+        val past = pullPx >= thresholdPx
+        if (past != pastThreshold) {
+            pastThreshold = past
+            haptics.perform(if (past) Haptic.Threshold else Haptic.ThresholdRelease)
+        }
+    }
     fun openSearch() {
+        if (!pastThreshold) haptics.perform(Haptic.Threshold) // a fast fling opens it short of 88
+        pastThreshold = false
         searchOpen = true
         scope.launch {
             opened.snapTo((pullPx / thresholdPx).coerceIn(0f, 1f))
@@ -191,6 +229,7 @@ fun HomeScreen(state: HomeState) {
                 if (pullPx > 0f && available.y < 0f && source == NestedScrollSource.UserInput) {
                     val used = max(available.y, -pullPx)
                     pullPx += used
+                    trackPull()
                     return Offset(0f, used)
                 }
                 return Offset.Zero
@@ -199,6 +238,7 @@ fun HomeScreen(state: HomeState) {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (available.y > 0f && source == NestedScrollSource.UserInput && !searchOpen) {
                     pullPx += available.y * 0.5f // rubber band
+                    trackPull()
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -209,6 +249,7 @@ fun HomeScreen(state: HomeState) {
                 if (pullPx >= thresholdPx || available.y > 2400f) {
                     openSearch()
                 } else {
+                    pastThreshold = false
                     val from = pullPx
                     androidx.compose.animation.core.animate(from, 0f, animationSpec = motion.spring.firm.spec()) { v, _ -> pullPx = v }
                 }
@@ -231,7 +272,7 @@ fun HomeScreen(state: HomeState) {
         state.homePresses.collect {
             if (spaceOpen) spaceOpen = false
             else if (searchOpen) closeSearch()
-            else if (pager.currentPage.mod(pages.size) != 0) pager.animateScrollToPage(pageFor(0), animationSpec = motion.spring.firm.spec())
+            else if (pager.currentPage.mod(pages.size) != 0) glideTo(pageFor(0))
         }
     }
 
@@ -249,13 +290,14 @@ fun HomeScreen(state: HomeState) {
             val shortcuts = state.repo.shortcuts(app, orbitIconPx, iconBg)
             if (shortcuts.isEmpty()) open(app, bounds)
             else {
+                haptics.perform(Haptic.Focus)
                 space = OpenSpace(app, bounds, shortcuts)
                 spaceOpen = true
             }
         }
     }
     fun longPress(app: LaunchableApp, bounds: android.graphics.Rect?) {
-        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        haptics.perform(Haptic.LongPress)
         space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush))
         spaceOpen = true
     }
@@ -313,7 +355,8 @@ fun HomeScreen(state: HomeState) {
                     },
                     position = position,
                     onSelect = { i ->
-                        scope.launch { pager.animateScrollToPage(pageFor(i), animationSpec = motion.spring.firm.spec()) }
+                        if (pageFor(i) != pager.currentPage) haptics.perform(Haptic.Tick)
+                        scope.launch { glideTo(pageFor(i)) }
                     },
                 )
                 HorizontalPager(
@@ -333,7 +376,7 @@ fun HomeScreen(state: HomeState) {
                             unread = notices.size,
                             host = host,
                             reserved = sheetHeight,
-                            onMarkAllRead = { state.notifications.markAllRead() },
+                            onMarkAllRead = { haptics.perform(Haptic.Confirm); state.notifications.markAllRead() },
                         )
                         is Category.OfSpace -> SpacePage(c.space, apps.filter { it.space == c.space }, host, navBottom)
                     }

@@ -53,9 +53,10 @@ data class OpenSpace(val app: LaunchableApp, val anchor: Rect?, val shortcuts: L
 
 /**
  * Where the shortcuts sit, as px offsets from the bubble's centre (app-space.md › Orbit layout).
- * They fan out on an arc around the bubble; every direction, spacing and radius is tried and the
- * one that keeps each sphere and its name pill inside [area], clear of the bubble and of each
- * other, and pointing most towards open space, wins.
+ * They fan out on an arc around the bubble, or sit in a two-column cluster beside it when the
+ * bubble is in a corner; every direction, spacing and radius is tried and the one that keeps each
+ * sphere and its name pill inside [area], clear of the bubble and of each other, and pointing most
+ * towards open space, wins.
  */
 private fun Density.spots(n: Int, anchor: Offset, area: androidx.compose.ui.geometry.Rect): List<Offset> {
     if (n == 0) return emptyList()
@@ -75,36 +76,53 @@ private fun Density.spots(n: Int, anchor: Offset, area: androidx.compose.ui.geom
     val preferred = atan2(lean.y, lean.x)
     val base = hypot(Size.orbitSpread.toPx(), Size.orbitRise.toPx())
 
-    var best: List<Offset> = emptyList()
-    var bestScore = Float.MAX_VALUE
-    for (radius in listOf(base, base + Spacing.s24.toPx(), base + Spacing.s24.toPx() * 2)) {
-        for (stepDeg in 45..100 step 5) {
+    // Arcs around the bubble, and a compact two-column cluster beside it for corners where an arc
+    // can't fit; each candidate is (direction, radius, spacing in degrees, offsets)
+    data class Candidate(val dir: Float, val radius: Float, val stepDeg: Int, val offsets: List<Offset>)
+    val candidates = buildList {
+        val radii = listOf(base, base + Spacing.s24.toPx(), base + Spacing.s24.toPx() * 2)
+        for (radius in radii) for (stepDeg in 45..100 step 5) for (dirDeg in 0 until 360 step 6) {
+            val dir = Math.toRadians(dirDeg.toDouble()).toFloat()
             val step = Math.toRadians(stepDeg.toDouble()).toFloat()
-            for (dirDeg in 0 until 360 step 6) {
-                val dir = Math.toRadians(dirDeg.toDouble()).toFloat()
-                val offsets = (0 until n).map { i ->
-                    val t = dir + (i - (n - 1) / 2f) * step
-                    Offset(cos(t) * radius, sin(t) * radius)
-                }
-                val boxes = offsets.map(::box)
-                var bad = 0f
-                for (bx in boxes) {
-                    bad += maxOf(0f, area.left - bx.left) + maxOf(0f, bx.right - area.right) +
-                        maxOf(0f, area.top - bx.top) + maxOf(0f, bx.bottom - area.bottom)
-                    bad += overlap(bx, bubbleBox) / gap
-                }
-                for (i in boxes.indices) for (j in i + 1 until boxes.size) {
-                    bad += overlap(boxes[i].inflate(gap / 2), boxes[j].inflate(gap / 2)) / gap
-                }
-                var turn = abs(dir - preferred) % (2 * PI.toFloat())
-                if (turn > PI) turn = 2 * PI.toFloat() - turn
-                val score = bad * 1000f + turn * 100f + (radius - base) / gap + stepDeg / 10f
-                if (score < bestScore) { bestScore = score; best = offsets }
-            }
+            add(Candidate(dir, radius, stepDeg, (0 until n).map { i ->
+                val t = dir + (i - (n - 1) / 2f) * step
+                Offset(cos(t) * radius, sin(t) * radius)
+            }))
+        }
+        val cols = minOf(n, 2)
+        val rows = (n + 1) / 2
+        val colPitch = half * 2 + gap
+        val rowPitch = up + down + gap
+        for (radius in radii) for (dirDeg in 0 until 360 step 6) {
+            val dir = Math.toRadians(dirDeg.toDouble()).toFloat()
+            val g = Offset(cos(dir) * radius, sin(dir) * radius)
+            add(Candidate(dir, radius, 100, (0 until n).map { i ->
+                g + Offset(((i % cols) - (cols - 1) / 2f) * colPitch, ((i / cols) - (rows - 1) / 2f) * rowPitch)
+            }))
         }
     }
-    // Whatever wins, keep it on screen
-    return best.map { o ->
+
+    var best: List<Offset> = emptyList()
+    var bestScore = Float.MAX_VALUE
+    for ((dir, radius, stepDeg, offsets) in candidates) {
+        val boxes = offsets.map(::box)
+        var bad = 0f
+        for (bx in boxes) {
+            bad += maxOf(0f, area.left - bx.left) + maxOf(0f, bx.right - area.right) +
+                maxOf(0f, area.top - bx.top) + maxOf(0f, bx.bottom - area.bottom)
+            bad += overlap(bx, bubbleBox) / gap
+        }
+        for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+            bad += overlap(boxes[i].inflate(gap / 2), boxes[j].inflate(gap / 2)) / gap
+        }
+        var turn = abs(dir - preferred) % (2 * PI.toFloat())
+        if (turn > PI) turn = 2 * PI.toFloat() - turn
+        val score = bad * 1000f + turn * 100f + (radius - base) / gap + stepDeg / 10f
+        if (score < bestScore) { bestScore = score; best = offsets }
+    }
+    // Whatever wins, keep it on screen, and read it like text: the app's first item top-left
+    val band = Spacing.s24.toPx()
+    return best.sortedWith(compareBy({ (it.y / band).roundToInt() }, { it.x })).map { o ->
         Offset(
             (anchor.x + o.x).coerceIn(area.left + half, maxOf(area.left + half, area.right - half)) - anchor.x,
             (anchor.y + o.y).coerceIn(area.top + up, maxOf(area.top + up, area.bottom - down)) - anchor.y,
