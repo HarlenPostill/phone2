@@ -43,7 +43,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.util.lerp
+import hrln.interactive.phone2.designsystem.Haptic
 import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.rememberHaptics
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.AskCard
@@ -101,6 +103,7 @@ fun SearchOverlay(
             apps.filter { !matchesApp(it.label, q) && it.label.contains(q, ignoreCase = true) }
     }
     val routeTo = remember(q, mode, apps) { route(q, mode, apps) }
+    val haptics = rememberHaptics()
     // Web and Ask only show their one row; Auto shows everything with Enter's pick marked
     val showApps = mode == SearchMode.Auto
     val top = if (showApps) matches.firstOrNull() else null
@@ -139,7 +142,7 @@ fun SearchOverlay(
                 query = query,
                 onQueryChange = { query = it },
                 mode = mode,
-                onModeChange = { mode = it },
+                onModeChange = { if (it != mode) haptics.perform(Haptic.Tick); mode = it },
                 onSubmit = ::submit,
                 focusRequester = focus,
                 placeholders = PLACEHOLDERS,

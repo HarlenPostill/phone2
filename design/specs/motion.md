@@ -50,3 +50,21 @@ two FLOAT variables (`…/dampingRatio`, `…/stiffness`).
 
 Fades that touch a shadow (the open category pill, the selected-bubble ring, search cards) use
 `CompositingStrategy.ModulateAlpha`, so the shadow isn't clipped to the view's box while it fades.
+
+## Haptics
+
+`Haptic` in `designsystem/.../Haptics.kt` (`rememberHaptics()`). Each one maps to the platform's
+own feedback, so it follows the system haptics setting. Keep them light: one per moment, and only
+for something the finger did. Scrolls the launcher makes on its own (a category chip's glide,
+Home, the sheet dropping) are silent.
+
+| Haptic | Platform feedback | When |
+|---|---|---|
+| `Tick` | `CLOCK_TICK` | A category page changes under the finger (once per category), a vertical page snaps over, a category chip is tapped (once), the Auto / Web / Ask switch changes |
+| `Threshold` | `GESTURE_THRESHOLD_ACTIVATE` (Android 14+), else `CONTEXT_CLICK` | Pull to search passes 88 (`size/pullThreshold`), or a fast fling opens search short of it |
+| `ThresholdRelease` | `GESTURE_THRESHOLD_DEACTIVATE` (Android 14+), else `CLOCK_TICK` | The pull goes back under 88 |
+| `Focus` | `CONTEXT_CLICK` | A tap opens an app's orbit |
+| `LongPress` | `LONG_PRESS` | A long-press opens a bubble's system actions |
+| `Confirm` | `CONFIRM` | Mark all read |
+
+Opening an app or a shortcut has no haptic of its own: the launch animation is the feedback.

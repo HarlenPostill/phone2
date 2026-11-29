@@ -5,8 +5,8 @@ over some of the neighbouring bubbles. The space offers the app itself and its s
 Instagram → Direct, so you can go straight to the reason you're opening it, without passing
 through its home feed.
 
-**Chosen: C · Orbit.** It's drawn as **Home · App space** on the Design System page of
-`phone2.fig`. These were the three directions reviewed, each with Instagram tapped on Home · All;
+**Chosen: C · Orbit.** It's drawn as **Home · App space** (tap: shortcuts) and **Home · App
+actions** (long-press: system actions) on the Design System page of `phone2.fig`. These were the three directions reviewed, each with Instagram tapped on Home · All;
 the Proposals page that held them has been removed:
 
 | Direction | What it is |
@@ -47,10 +47,13 @@ the Proposals page that held them has been removed:
   ever one bubble.
 - Shortcuts are 56 spheres (`size/orbitSphere`), each with a glass name pill under it (at most 108
   wide, `size/orbitSpread`). They fan out on an arc around the bubble, about 133 out
-  (`size/orbitSpread` by `size/orbitRise`). The arc faces whichever side has the most room: the
-  layout tries every direction, spacing and a slightly wider radius, and keeps the one where every
-  sphere and pill stays on screen (clear of the category bar and navigation bar), clear of the
-  bubble and of each other, and facing the middle of the screen, leaning upwards.
+  (`size/orbitSpread` by `size/orbitRise`). When the bubble is in a corner and no arc fits, they
+  sit in a two-column cluster beside it instead. The layout tries every direction, spacing and a
+  slightly wider radius, and keeps the one where every sphere and pill stays on screen (clear of
+  the category bar and navigation bar), clear of the bubble and of each other, and facing the
+  middle of the screen, leaning upwards.
+- The items read like text: the app's first shortcut (or App info) takes the top-left spot, then
+  left to right, top to bottom.
 - There's no "Tap … again to open" hint. Tapping the bubble again still opens the app.
 - Motion: the veil and the bubble's growth move on `spring/firm`. Shortcuts fly out from the bubble one
   after another (40 ms apart) on `spring/bouncy`, and fold back in on `spring/firm` when the orbit
