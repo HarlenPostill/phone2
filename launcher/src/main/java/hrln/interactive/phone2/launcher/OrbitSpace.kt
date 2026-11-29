@@ -25,10 +25,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -43,28 +40,84 @@ import hrln.interactive.phone2.designsystem.components.SphereFace
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** An open app space: the app, where its bubble was (root px), and its shortcuts. */
 data class OpenSpace(val app: LaunchableApp, val anchor: Rect?, val shortcuts: List<AppShortcut>)
 
-/** Where the shortcuts sit around the centre, in dp, for 1–4 shortcuts (app-space.md › Orbit layout). */
-private fun spots(n: Int): List<Pair<Dp, Dp>> = when (n) {
-    1 -> listOf(-Size.orbitSpread to -Size.orbitRise)
-    2 -> listOf(-Size.orbitSpread to -Size.orbitRise, Size.orbitSpread to -Size.orbitRise)
-    3 -> listOf(-Size.orbitSpread to -Size.orbitRise, Size.orbitSpread to -Size.orbitRise, Dp.Hairline to Size.orbitDrop + Spacing.s32)
-    else -> listOf(
-        -Size.orbitSpread to -Size.orbitRise, Size.orbitSpread to -Size.orbitRise,
-        -Size.orbitSpread to Size.orbitDrop, Size.orbitSpread to Size.orbitDrop,
-    )
+/**
+ * Where the shortcuts sit, as px offsets from the bubble's centre (app-space.md › Orbit layout).
+ * They fan out on an arc around the bubble; every direction, spacing and radius is tried and the
+ * one that keeps each sphere and its name pill inside [area], clear of the bubble and of each
+ * other, and pointing most towards open space, wins.
+ */
+private fun Density.spots(n: Int, anchor: Offset, area: androidx.compose.ui.geometry.Rect): List<Offset> {
+    if (n == 0) return emptyList()
+    val half = maxOf(Size.orbitSphere.toPx(), Size.orbitSpread.toPx()) / 2
+    val up = Size.orbitSphere.toPx() / 2
+    val down = (Size.orbitSphere / 2 + Spacing.s6 + Size.pill).toPx()
+    val gap = Spacing.s8.toPx()
+    val bubble = (Size.orbitBubble / 2).toPx() + gap
+    fun box(o: Offset) = androidx.compose.ui.geometry.Rect(anchor.x + o.x - half, anchor.y + o.y - up, anchor.x + o.x + half, anchor.y + o.y + down)
+    fun overlap(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.geometry.Rect): Float {
+        val i = a.intersect(b)
+        return if (i.width > 0f && i.height > 0f) i.width * i.height else 0f
+    }
+    val bubbleBox = androidx.compose.ui.geometry.Rect(anchor.x - bubble, anchor.y - bubble, anchor.x + bubble, anchor.y + bubble)
+    // Lean towards the middle of the screen, with a slight preference for above the bubble
+    val lean = Offset((area.center.x - anchor.x) / area.width, (area.center.y - anchor.y) / area.height - 0.25f)
+    val preferred = atan2(lean.y, lean.x)
+    val base = hypot(Size.orbitSpread.toPx(), Size.orbitRise.toPx())
+
+    var best: List<Offset> = emptyList()
+    var bestScore = Float.MAX_VALUE
+    for (radius in listOf(base, base + Spacing.s24.toPx(), base + Spacing.s24.toPx() * 2)) {
+        for (stepDeg in 45..100 step 5) {
+            val step = Math.toRadians(stepDeg.toDouble()).toFloat()
+            for (dirDeg in 0 until 360 step 6) {
+                val dir = Math.toRadians(dirDeg.toDouble()).toFloat()
+                val offsets = (0 until n).map { i ->
+                    val t = dir + (i - (n - 1) / 2f) * step
+                    Offset(cos(t) * radius, sin(t) * radius)
+                }
+                val boxes = offsets.map(::box)
+                var bad = 0f
+                for (bx in boxes) {
+                    bad += maxOf(0f, area.left - bx.left) + maxOf(0f, bx.right - area.right) +
+                        maxOf(0f, area.top - bx.top) + maxOf(0f, bx.bottom - area.bottom)
+                    bad += overlap(bx, bubbleBox) / gap
+                }
+                for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+                    bad += overlap(boxes[i].inflate(gap / 2), boxes[j].inflate(gap / 2)) / gap
+                }
+                var turn = abs(dir - preferred) % (2 * PI.toFloat())
+                if (turn > PI) turn = 2 * PI.toFloat() - turn
+                val score = bad * 1000f + turn * 100f + (radius - base) / gap + stepDeg / 10f
+                if (score < bestScore) { bestScore = score; best = offsets }
+            }
+        }
+    }
+    // Whatever wins, keep it on screen
+    return best.map { o ->
+        Offset(
+            (anchor.x + o.x).coerceIn(area.left + half, maxOf(area.left + half, area.right - half)) - anchor.x,
+            (anchor.y + o.y).coerceIn(area.top + up, maxOf(area.top + up, area.bottom - down)) - anchor.y,
+        )
+    }
 }
 
 /**
- * App space · Orbit (design/specs/app-space.md): over a veil, the tapped bubble moves to the
- * cluster centre and grows to `size/orbitBubble`; its shortcuts fly out around it one after another
- * on the bouncy spring, each with a name pill. Tapping the bubble again opens the app; tapping a
- * shortcut opens that; tapping outside closes. [top] / [bottom] keep the cluster clear of the
- * category bar and the navigation bar. [onClosed] runs once the close animation has finished.
+ * App space · Orbit (design/specs/app-space.md): over a veil, the tapped bubble grows where it is
+ * to `size/orbitBubble` (the grid hides its own copy meanwhile); its shortcuts fly out one after
+ * another on the bouncy spring into whichever side of it has room, each with a name pill. Tapping
+ * the bubble again opens the app; tapping a shortcut opens that; tapping outside closes. [top] /
+ * [bottom] keep the shortcuts clear of the category bar and the navigation bar. [onClosed] runs once the close animation has finished.
  */
 @Composable
 fun OrbitSpace(
@@ -97,26 +150,20 @@ fun OrbitSpace(
         if (!open) onClosed()
     }
 
-    val spots = remember(space) { spots(space.shortcuts.size) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        // Cluster centre: the bubble's centre, moved inwards so every shortcut, label and the hint fit
-        val center = with(density) {
-            val anchor = space.anchor?.let { Offset(it.exactCenterX(), it.exactCenterY()) } ?: Offset(w / 2, h / 2)
-            val margin = (Size.orbitSphere / 2 + Spacing.s24 + Spacing.s8).toPx()
-            val left = maxOf(0f, -spots.minOf { it.first }.toPx()) + margin
-            val right = maxOf(0f, spots.maxOf { it.first }.toPx()) + margin
-            val maxUp = maxOf(0f, -spots.minOf { it.second }.toPx(), Size.orbitBubble.toPx() / 2)
-            val maxDown = maxOf(spots.maxOf { it.second }.toPx(), Size.orbitBubble.toPx() / 2)
-            val above = maxUp + (Size.orbitSphere / 2 + Spacing.s8).toPx() + top.toPx()
-            val below = maxDown + (Size.orbitSphere / 2 + Size.pill + Size.pill + Spacing.s24).toPx() + bottom.toPx()
-            Offset(
-                if (left + right >= w) w / 2 else anchor.x.coerceIn(left, w - right),
-                if (above + below >= h) h / 2 else anchor.y.coerceIn(above, h - below),
-            )
+        // The bubble stays where it is; the shortcuts go wherever there's room around it
+        val center = space.anchor?.let { Offset(it.exactCenterX(), it.exactCenterY()) } ?: Offset(w / 2, h / 2)
+        val spots = remember(space, w, h, top, bottom) {
+            with(density) {
+                val edge = Spacing.s8.toPx()
+                spots(
+                    space.shortcuts.size, center,
+                    androidx.compose.ui.geometry.Rect(edge, top.toPx() + edge, w - edge, h - bottom.toPx() - edge),
+                )
+            }
         }
-        val from = space.anchor?.let { Offset(it.exactCenterX(), it.exactCenterY()) } ?: center
         fun bubbleRect(d: Density): Rect = with(d) {
             val r = (Size.orbitBubble / 2).toPx()
             Rect((center.x - r).roundToInt(), (center.y - r).roundToInt(), (center.x + r).roundToInt(), (center.y + r).roundToInt())
@@ -131,13 +178,13 @@ fun OrbitSpace(
                 .clickable(remember { MutableInteractionSource() }, null, enabled = open, onClick = onClose),
         )
 
-        // Shortcuts fly out from the centre
+        // Shortcuts fly out from the bubble
         space.shortcuts.forEachIndexed { i, sc ->
             val (dx, dy) = spots[i]
             val a = outs[i]
             Column(
                 Modifier
-                    .placeAt { Offset(center.x + dx.toPx() * a.value, center.y + dy.toPx() * a.value) }
+                    .placeAt { Offset(center.x + dx * a.value, center.y + dy * a.value) }
                     .graphicsLayer {
                         val v = a.value
                         alpha = v.coerceIn(0f, 1f)
@@ -149,8 +196,8 @@ fun OrbitSpace(
             ) {
                 val rect = with(density) {
                     val r = (Size.orbitSphere / 2).toPx()
-                    val x = center.x + dx.toPx()
-                    val y = center.y + dy.toPx()
+                    val x = center.x + dx
+                    val y = center.y + dy
                     Rect((x - r).roundToInt(), (y - r).roundToInt(), (x + r).roundToInt(), (y + r).roundToInt())
                 }
                 Sphere(
@@ -167,10 +214,10 @@ fun OrbitSpace(
             }
         }
 
-        // The bubble lifts to the centre and grows; tap it again to open
+        // The bubble grows in place; tap it again to open
         Box(
             Modifier
-                .placeAt(sphereCentred = false) { Offset(lerp(from.x, center.x, p.value), lerp(from.y, center.y, p.value)) }
+                .placeAt(sphereCentred = false) { center }
                 .graphicsLayer { val s = lerp(1f, Size.orbitBubble / Size.bubble, p.value); scaleX = s; scaleY = s },
         ) {
             Bubble(
@@ -179,32 +226,6 @@ fun OrbitSpace(
                 selected = open,
                 contentDescription = "Open ${space.app.label}",
                 onClick = { onOpenApp(bubbleRect(density)) },
-            )
-        }
-
-        // "Tap Instagram again to open"
-        val hintY = with(density) {
-            center.y + maxOf(spots.maxOf { it.second }.toPx(), (Size.orbitBubble / 2).toPx()) +
-                (Size.orbitSphere / 2 + Size.pill + Spacing.s24).toPx()
-        }
-        GlassPill(
-            onClick = { onOpenApp(bubbleRect(density)) },
-            modifier = Modifier
-                .placeAt(sphereCentred = false) { Offset(w / 2, hintY) }
-                .graphicsLayer {
-                    alpha = ((p.value - 0.4f) / 0.6f).coerceIn(0f, 1f)
-                    translationY = (1f - p.value) * Spacing.s14.toPx()
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                },
-        ) {
-            Sphere(SphereFace.Icon(space.app.icon), Size.sphereSmall)
-            BasicText(
-                buildAnnotatedString {
-                    append("Tap ")
-                    withStyle(SpanStyle(color = vita.ink, fontWeight = type.label.fontWeight)) { append(space.app.label) }
-                    append(" again to open")
-                },
-                style = type.body.copy(color = vita.mute), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
     }
