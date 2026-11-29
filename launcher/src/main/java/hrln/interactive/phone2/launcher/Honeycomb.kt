@@ -16,6 +16,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -38,6 +44,8 @@ class BubbleHost(
     val onLongPress: (LaunchableApp, Rect?) -> Unit,
     /** The app whose orbit is open: its bubble is drawn by the orbit, so the grid hides it. */
     val orbitKey: () -> String? = { null },
+    /** A vertical page changed under the finger (the tutorial's swipe up). */
+    val onVerticalPage: () -> Unit = {},
 )
 
 /** Rows alternate 3 and 2 bubbles. */
@@ -56,6 +64,7 @@ fun HoneycombPager(
     bottom: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val arrival = LocalArrival.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val tagOverhang = Spacing.s8
         val fit = (maxHeight - top - bottom - Size.bubble - tagOverhang) / Size.bubbleRowPitch
@@ -72,7 +81,10 @@ fun HoneycombPager(
         LaunchedEffect(pager, pages.size) {
             var last = pager.currentPage
             snapshotFlow { pager.currentPage }.collect { now ->
-                if (now != last && !(loops && last == pages.size && now == 0)) haptics.perform(Haptic.Tick)
+                if (now != last && !(loops && last == pages.size && now == 0)) {
+                    haptics.perform(Haptic.Tick)
+                    host.onVerticalPage()
+                }
                 last = now
             }
         }
@@ -86,6 +98,9 @@ fun HoneycombPager(
             modifier = Modifier.fillMaxSize(),
             key = { it },
         ) { page ->
+            // Only the first page drops in on the first arrival; the others are off screen
+            val arriving = if (page == 0) arrival else null
+            if (arriving != null) arriving.rows = rows
             Box(Modifier.fillMaxSize()) {
                 var i = 0
                 var row = 0
@@ -94,7 +109,8 @@ fun HoneycombPager(
                     val perRow = if (row % 2 == 0) 3 else 2
                     slice.subList(i, minOf(i + perRow, slice.size)).forEachIndexed { k, app ->
                         val dx = if (perRow == 3) Size.bubbleColumnPitch * (k - 1) else Size.bubbleColumnPitch * (k - 0.5f)
-                        BubbleSlot(app, host, Modifier.align(Alignment.TopCenter).offset(x = dx, y = top + Size.bubbleRowPitch * row))
+                        val drop = ArrivalTiming.drop(row, rows, k)
+                        BubbleSlot(app, host, arriving, drop, Modifier.align(Alignment.TopCenter).offset(x = dx, y = top + Size.bubbleRowPitch * row))
                     }
                     i += perRow
                     row++
@@ -104,21 +120,63 @@ fun HoneycombPager(
         PageDots(
             count = pages.size,
             position = pager.currentPage + pager.currentPageOffsetFraction,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = Spacing.s6 + Size.rimThin),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = Spacing.s6 + Size.rimThin)
+                .graphicsLayer {
+                    // First arrival: the dots grow in down the edge last
+                    val k = if (arrival == null) 1f else ((arrival.clock.value - ArrivalTiming.DOTS) / ArrivalTiming.FALL).coerceIn(0f, 1f)
+                    alpha = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 0f)
+                },
             searchHint = true,
         )
     }
 }
 
 @Composable
-private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, modifier: Modifier) {
+private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, arrival: Arrival?, drop: Float, modifier: Modifier) {
     val bounds = remember { Rect() }
     val inOrbit = host.orbitKey() == app.key
-    Box(modifier.graphicsLayer { alpha = if (inOrbit) 0f else 1f }) {
+    val vita = Phone2.vita
+    val density = LocalDensity.current
+    val dropPx = with(density) { Size.arrivalDrop.toPx() }
+    val fall = Phone2.motion.easing.emphasized
+    // Badges and NEW tags pop on once the bubble has landed
+    val landed by remember(arrival, drop) {
+        derivedStateOf { arrival == null || arrival.clock.value >= drop + ArrivalTiming.FALL }
+    }
+    val shade = vita.ink
+    Box(
+        modifier
+            // First arrival: a shadow grows in the slot as the bubble comes down, then fades
+            .drawBehind {
+                val ms = (arrival ?: return@drawBehind).clock.value - drop
+                if (ms <= 0f) return@drawBehind
+                val p = (ms / ArrivalTiming.FALL).coerceAtMost(1f)
+                val fade = (1f - (ms - ArrivalTiming.FALL) / ArrivalTiming.FALL).coerceIn(0f, 1f)
+                val ow = size.width * (0.4f + 0.45f * p)
+                val oh = Spacing.s10.toPx()
+                drawOval(shade, Offset((size.width - ow) / 2, size.height - oh * 0.6f), androidx.compose.ui.geometry.Size(ow, oh), alpha = 0.14f * p * fade)
+            }
+            .graphicsLayer {
+                alpha = if (inOrbit) 0f else 1f
+                val a = arrival ?: return@graphicsLayer
+                val ms = a.clock.value - drop
+                if (ms < 0f) { alpha = 0f; return@graphicsLayer }
+                val p = (ms / ArrivalTiming.FALL).coerceAtMost(1f)
+                translationY = -dropPx * (1f - fall.transform(p))
+                alpha *= (p / 0.4f).coerceAtMost(1f)
+                // Lands squashed and wobbles round on a bouncy settle
+                val s = squash(ms - ArrivalTiming.FALL)
+                scaleX = 1f + s
+                scaleY = 1f - s
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            },
+    ) {
         Bubble(
             face = SphereFace.Icon(app.icon),
-            badge = host.badge(app),
-            isNew = app.isNew,
+            badge = if (landed) host.badge(app) else 0,
+            isNew = app.isNew && landed,
             contentDescription = app.label,
             onLongClick = { host.onLongPress(app, Rect(bounds)) },
             onClick = { host.onOpen(app, Rect(bounds)) },

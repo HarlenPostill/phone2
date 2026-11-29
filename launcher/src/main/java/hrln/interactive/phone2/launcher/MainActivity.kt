@@ -8,7 +8,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.LocalHapticLevel
 import hrln.interactive.phone2.designsystem.Phone2Theme
 
@@ -29,7 +38,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The Vita home is light only
             Phone2Theme(dark = false) {
-                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) { HomeScreen(state) }
+                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) {
+                    // Onboarding sits over Home until it's done (design/specs/onboarding.md); then it
+                    // falls away and the first arrival plays underneath
+                    val onboarding = !settings.onboardingDone
+                    SideEffect { state.onboardingOpen = onboarding }
+                    Box(Modifier.fillMaxSize()) {
+                        HomeScreen(state)
+                        val motion = Phone2.motion
+                        AnimatedVisibility(
+                            visible = onboarding,
+                            enter = fadeIn(motion.tween(motion.duration.medium)),
+                            exit = slideOutVertically(motion.spring.firm.spec()) { it } + fadeOut(motion.tween(motion.duration.medium)),
+                        ) {
+                            OnboardingScreen(settings) { settings.onboardingDone = true }
+                        }
+                    }
+                }
             }
         }
     }

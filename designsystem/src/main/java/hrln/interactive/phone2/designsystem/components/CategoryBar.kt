@@ -67,6 +67,8 @@ fun loopNearness(position: Float, i: Int, n: Int): Float {
  * always shows its count. Each chip opens and closes continuously with [position] (the pager's
  * fractional page, looping over the items), so the pill follows the finger and settles with the
  * pager's spring instead of animating on its own.
+ * [entrance] scales each shown chip (by index) while it pops in, read while drawing: the first
+ * arrival after onboarding (onboarding.md › First arrival). Null: no entrance.
  */
 @Composable
 fun CategoryBar(
@@ -74,6 +76,7 @@ fun CategoryBar(
     position: () -> Float,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    entrance: ((Int) -> Float)? = null,
 ) {
     val motion = Phone2.motion
     val shown = items.filter { it.visible }
@@ -103,7 +106,17 @@ fun CategoryBar(
                 enter = expandHorizontally(motion.spring.gentle.spec()) + fadeIn(motion.tween(motion.duration.medium)),
                 exit = shrinkHorizontally(motion.spring.gentle.spec()) + fadeOut(motion.tween(motion.duration.short)),
             ) {
-                Box(Modifier.padding(horizontal = Spacing.s6 / 2)) {
+                Box(
+                    Modifier
+                        .padding(horizontal = Spacing.s6 / 2)
+                        .then(
+                            if (entrance == null) Modifier
+                            else Modifier.graphicsLayer {
+                                val k = entrance(i).coerceAtLeast(0f)
+                                scaleX = k; scaleY = k; alpha = k.coerceAtMost(1f)
+                            },
+                        ),
+                ) {
                     CategoryChip(item, on = { if (i < 0) 0f else loopNearness(position(), i, shown.size) }) { if (i >= 0) onSelect(i) }
                 }
             }
