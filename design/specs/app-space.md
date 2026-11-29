@@ -38,17 +38,17 @@ the Proposals page that held them has been removed:
 
 ## Orbit layout
 
-- The tapped bubble lifts to the cluster centre and grows to 100 (`size/orbitBubble`), with its
-  focus ring and badge. If the bubble sits near an edge, the cluster moves inwards so every
-  shortcut stays on screen, and the bubble travels there.
-- Shortcuts are 56 spheres (`size/orbitSphere`) placed around the centre:
-  - with 4: ±108 across (`size/orbitSpread`), 78 up (`size/orbitRise`) and 86 down (`size/orbitDrop`)
-  - with 3: the two upper spots plus one straight below
-  - with 2: the two upper spots
-  - with 1: the upper-left spot (its name pill would hit the bubble straight above)
-- Each shortcut has a glass name pill under it, and a "Tap … again to open" pill sits below the
-  cluster, centred on the screen.
-- Motion: the veil and the bubble move on `spring/firm`. Shortcuts fly out from the centre one
+- The tapped bubble grows where it is, to 100 (`size/orbitBubble`), with its focus ring and
+  badge. It doesn't move, and the grid hides its own copy while the orbit is open, so there's only
+  ever one bubble.
+- Shortcuts are 56 spheres (`size/orbitSphere`), each with a glass name pill under it (at most 108
+  wide, `size/orbitSpread`). They fan out on an arc around the bubble, about 133 out
+  (`size/orbitSpread` by `size/orbitRise`). The arc faces whichever side has the most room: the
+  layout tries every direction, spacing and a slightly wider radius, and keeps the one where every
+  sphere and pill stays on screen (clear of the category bar and navigation bar), clear of the
+  bubble and of each other, and facing the middle of the screen, leaning upwards.
+- There's no "Tap … again to open" hint. Tapping the bubble again still opens the app.
+- Motion: the veil and the bubble's growth move on `spring/firm`. Shortcuts fly out from the bubble one
   after another (40 ms apart) on `spring/bouncy`, and fold back in on `spring/firm` when the orbit
   closes.
 

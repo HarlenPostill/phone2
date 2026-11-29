@@ -265,6 +265,7 @@ fun HomeScreen(state: HomeState) {
             selectedKey = { selectedKey },
             onOpen = ::tap,
             onSelect = { selectedKey = it?.key },
+            orbitKey = { space?.app?.key },
         )
     }
 

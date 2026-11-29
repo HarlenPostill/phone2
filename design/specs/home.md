@@ -22,7 +22,7 @@ Screens are 393 × 852 dp.
     3 px accent ring with a glow.
   - Each page scrolls vertically. Page dots run down the right edge (x 372), and the current one
     is a 22-tall pill. A small search glyph sits on top of the dots (accent on the first page),
-    because pulling down from the first page opens search. Scrolling down past the last page loops to the first; up from the first
+    because pulling down from the first page opens search. Scrolling down past the last page loops to the first, even when a category has a single page (it still shows its one dot); up from the first
     page is pull-to-search, so it doesn't loop that way.
 - **Wallpaper** (after the PS3 home screen): a pastel gradient per category (`vita/wallpaper…`),
   soft bokeh, and a ribbon of thin waves with a soft glow band. The waves drift on their own (one

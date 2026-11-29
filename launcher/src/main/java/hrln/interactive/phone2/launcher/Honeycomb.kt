@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -42,6 +43,8 @@ class BubbleHost(
     val selectedKey: () -> String?,
     val onOpen: (LaunchableApp, Rect?) -> Unit,
     val onSelect: (LaunchableApp?) -> Unit,
+    /** The app whose orbit is open: its bubble is drawn by the orbit, so the grid hides it. */
+    val orbitKey: () -> String? = { null },
 )
 
 /** Rows alternate 3 and 2 bubbles. */
@@ -66,8 +69,9 @@ fun HoneycombPager(
         val rows = (floor(fit).toInt() + 1).coerceAtLeast(1)
         val pages = remember(apps, rows) { apps.chunked(appsFor(rows)) }
         // Scrolling down past the last page loops to the first: a copy of page 0 follows the last
-        // page, and landing on it jumps back to the real one. Up from the first page is search.
-        val loops = pages.size > 1
+        // page, and landing on it jumps back to the real one, even with a single page. Up from the
+        // first page is search.
+        val loops = pages.isNotEmpty()
         val pager = rememberPagerState { if (loops) pages.size + 1 else pages.size }
         val motion = Phone2.motion
         LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) host.onSelect(null) } }
@@ -109,7 +113,8 @@ fun HoneycombPager(
 private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, modifier: Modifier) {
     val bounds = remember { Rect() }
     val selected = host.selectedKey() == app.key
-    Box(modifier) {
+    val inOrbit = host.orbitKey() == app.key
+    Box(modifier.graphicsLayer { alpha = if (inOrbit) 0f else 1f }) {
         Bubble(
             face = SphereFace.Icon(app.icon),
             badge = host.badge(app),

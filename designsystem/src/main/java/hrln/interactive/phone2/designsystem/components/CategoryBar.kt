@@ -184,20 +184,20 @@ fun CountPill(count: Int, modifier: Modifier = Modifier) {
 
 /**
  * Page dots (Components › Page dots): a column on the right edge; the current page is a 22-tall
- * accent pill. [position] is fractional (page + offset) so the pill stretches between dots as you
+ * accent pill, shown even when there is only one page. [position] is fractional (page + offset) so the pill stretches between dots as you
  * drag, then settles with the page's firm spring; past the last page it wraps to the first.
  * [searchHint] puts a small search glyph on top: pulling down from the first page opens search, so
  * it turns accent while you're on that page.
  */
 @Composable
 fun PageDots(count: Int, position: Float, modifier: Modifier = Modifier, searchHint: Boolean = false) {
-    if (count < 2 && !searchHint) return
+    if (count < 1 && !searchHint) return
     Column(modifier.width(Size.iconSmall), verticalArrangement = Arrangement.spacedBy(Spacing.s8), horizontalAlignment = Alignment.CenterHorizontally) {
         if (searchHint) {
             val first = loopNearness(position, 0, count.coerceAtLeast(1))
             Glyph(Mdi.magnify, androidx.compose.ui.graphics.lerp(vita.ink.copy(alpha = 0.35f), vita.accent, first), Size.iconSmall - Spacing.s2)
         }
-        if (count < 2) return@Column
+        if (count < 1) return@Column
         repeat(count) { i ->
             val near = loopNearness(position, i, count)
             Box(
