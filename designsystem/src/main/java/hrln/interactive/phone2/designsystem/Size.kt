@@ -61,6 +61,11 @@ object Size {
     val settingsRow = 52.dp
     val settingsRadius = 24.dp
 
+    // Onboarding (design/specs/onboarding.md)
+    val button = 52.dp
+    val arrivalDrop = 160.dp
+    val fingerGhost = 44.dp
+
     /** How far the wallpaper moves per category page, as a fraction of the screen width. */
     const val wallpaperParallax = 0.35f
 }

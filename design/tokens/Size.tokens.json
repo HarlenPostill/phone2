@@ -207,6 +207,21 @@
     "settingsRadius": {
       "$type": "dimension",
       "$value": "24px"
+    },
+    "button": {
+      "$type": "dimension",
+      "$value": "52px",
+      "$description": "Full-width onboarding button (Continue, Get started)"
+    },
+    "arrivalDrop": {
+      "$type": "dimension",
+      "$value": "160px",
+      "$description": "How far each bubble falls into its slot on the first arrival"
+    },
+    "fingerGhost": {
+      "$type": "dimension",
+      "$value": "44px",
+      "$description": "The tutorial's finger ghost"
     }
   }
 }

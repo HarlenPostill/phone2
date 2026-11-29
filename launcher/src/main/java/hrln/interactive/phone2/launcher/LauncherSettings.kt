@@ -31,6 +31,18 @@ class LauncherSettings private constructor(private val prefs: SharedPreferences)
     var haptics by pref(HapticLevel.Subtle, "haptics") { HapticLevel.valueOf(it) }
     var badges by pref(true, "badges")
 
+    // Onboarding (design/specs/onboarding.md): shown until done; the drop-in plays once after it
+    var onboardingDone by pref(false, "onboardingDone")
+    var firstArrivalPlayed by pref(false, "firstArrivalPlayed")
+    var tutorialDone by pref(false, "tutorialDone")
+
+    /** Settings › About › Replay onboarding: the welcome, the drop-in and the tutorial again. */
+    fun replayOnboarding() {
+        tutorialDone = false
+        firstArrivalPlayed = false
+        onboardingDone = false
+    }
+
     /** Apps hidden from the grid, by component (they stay in search). */
     var hiddenApps by stringSet("hiddenApps") { it }
 

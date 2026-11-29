@@ -31,6 +31,8 @@ data class VitaType(
         fontFamily = GeistMono, fontSize = 10.5.sp, fontWeight = FontWeight(600), letterSpacing = 0.1.em,
     ),
     val emptyTitle: TextStyle = geist(22f, 600, -0.4f),
+    /** The "phone2" wordmark on the onboarding welcome. */
+    val wordmark: TextStyle = geist(60f, 600, -2f),
     val query: TextStyle = geist(17f, 500),
     val hit: TextStyle = geist(17f, 600),
     val item: TextStyle = geist(14f, 400),

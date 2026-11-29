@@ -73,6 +73,10 @@ import kotlin.math.min
 class HomeState(val repo: AppRepository, val notifications: SampleNotifications, val settings: LauncherSettings) {
     var apps by mutableStateOf(emptyList<LaunchableApp>())
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Onboarding is over Home: the first arrival waits until it's gone. */
+    var onboardingOpen by mutableStateOf(false)
+    val arrival = Arrival()
 }
 
 /**
@@ -110,6 +114,33 @@ fun HomeScreen(state: HomeState) {
     val notices = state.notifications.notices
     val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
 
+    // ── First arrival (onboarding.md): plays once, after onboarding, when the apps are in
+    val arriving = !settings.firstArrivalPlayed
+    val arrival = state.arrival
+    LaunchedEffect(arriving, state.onboardingOpen, apps.isNotEmpty()) {
+        if (!arriving) return@LaunchedEffect
+        arrival.clock.snapTo(0f)
+        if (state.onboardingOpen || apps.isEmpty()) return@LaunchedEffect
+        coroutineScope {
+            // A light tick as each row lands, bottom row first
+            launch {
+                var at = 0f
+                repeat(arrival.rows) { n ->
+                    val next = ArrivalTiming.landing(n)
+                    kotlinx.coroutines.delay((next - at).toLong())
+                    at = next
+                    haptics.perform(Haptic.Tick)
+                }
+            }
+            arrival.clock.animateTo(ArrivalTiming.END, androidx.compose.animation.core.tween(ArrivalTiming.END.toInt(), easing = androidx.compose.animation.core.LinearEasing))
+        }
+        settings.firstArrivalPlayed = true
+    }
+    // ── Tutorial (onboarding.md › Tutorial): swipe up, then sideways, then "You're all set"
+    var tutorialStep by remember { mutableStateOf(0) }
+    val tutorial = !arriving && !settings.tutorialDone && !state.onboardingOpen && apps.isNotEmpty()
+    LaunchedEffect(settings.tutorialDone) { if (!settings.tutorialDone) tutorialStep = 0 }
+
     // Categories loop: a long run of pages, starting in the middle on All. Unread is only a page
     // while there's something unread.
     var showUnread by remember { mutableStateOf(false) }
@@ -143,7 +174,10 @@ fun HomeScreen(state: HomeState) {
     LaunchedEffect(pager) {
         snapshotFlow { pages[pager.currentPage.mod(pages.size)] }.collect { c ->
             if (quiet) return@collect
-            if (ticked[0] != null && c != ticked[0]) haptics.perform(Haptic.Tick)
+            if (ticked[0] != null && c != ticked[0]) {
+                haptics.perform(Haptic.Tick)
+                if (tutorialStep == 1) tutorialStep = 2
+            }
             ticked[0] = c
         }
     }
@@ -339,6 +373,7 @@ fun HomeScreen(state: HomeState) {
             onOpen = ::tap,
             onLongPress = ::longPress,
             orbitKey = { space?.app?.key },
+            onVerticalPage = { if (tutorialStep == 0) tutorialStep = 1 },
         )
     }
 
@@ -387,9 +422,14 @@ fun HomeScreen(state: HomeState) {
                     },
                     position = position,
                     onSelect = { i ->
-                        if (pageFor(i) != pager.currentPage) haptics.perform(Haptic.Tick)
+                        if (pageFor(i) != pager.currentPage) {
+                            haptics.perform(Haptic.Tick)
+                            if (tutorialStep == 1) tutorialStep = 2
+                        }
                         scope.launch { glideTo(pageFor(i)) }
                     },
+                    // First arrival: the chips pop in one by one after the bubbles land
+                    entrance = if (arriving) { i -> pop(arrival.clock.value - ArrivalTiming.CHIPS - i * ArrivalTiming.CHIP) } else null,
                 )
                 HorizontalPager(
                     state = pager,
@@ -401,6 +441,7 @@ fun HomeScreen(state: HomeState) {
                         .nestedScroll(pullConnection)
                         .graphicsLayer { translationY = pullPx * 0.6f },
                 ) { page ->
+                    androidx.compose.runtime.CompositionLocalProvider(LocalArrival provides if (arriving) arrival else null) {
                     when (val c = pages[page.mod(pages.size)]) {
                         Category.All -> AllPage(gridApps, host, navBottom)
                         Category.Unread -> UnreadPage(
@@ -413,8 +454,19 @@ fun HomeScreen(state: HomeState) {
                         is Category.OfSpace -> SpacePage(c.space, gridApps.filter { it.space == c.space }, host, navBottom)
                         is Category.OfCollection -> CollectionPage(settings.collection(c.id), gridApps, host, navBottom) { openCollectionSettings(c.id) }
                     }
+                    }
                 }
             }
+        }
+
+        if (tutorial) {
+            TutorialOverlay(
+                step = tutorialStep,
+                barTop = statusTop + Spacing.s6,
+                navBottom = navBottom,
+                onSkip = { settings.tutorialDone = true },
+                onToastDone = { settings.tutorialDone = true },
+            )
         }
 
         space?.let { s ->
