@@ -68,4 +68,14 @@ object Size {
 
     /** How far the wallpaper moves per category page, as a fraction of the screen width. */
     const val wallpaperParallax = 0.35f
+
+    // Tilt shine (design/specs/motion.md › Tilt shine): fractions of a sphere's diameter at full tilt
+    /** How far the gloss and the specular spot slide. */
+    const val tiltGloss = 0.16f
+
+    /** How far the face rolls the other way under the glass. */
+    const val tiltRoll = 0.04f
+
+    /** How far the face turns in 3D, in degrees. */
+    const val tiltTurn = 8f
 }

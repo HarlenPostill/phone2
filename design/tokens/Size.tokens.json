@@ -168,6 +168,21 @@
       "$type": "number",
       "$value": 0.35
     },
+    "tiltGloss": {
+      "$type": "number",
+      "$value": 0.16,
+      "$description": "Tilt shine: how far the gloss and specular spot slide, as a fraction of the sphere"
+    },
+    "tiltRoll": {
+      "$type": "number",
+      "$value": 0.04,
+      "$description": "Tilt shine: how far the face rolls the other way, as a fraction of the sphere"
+    },
+    "tiltTurn": {
+      "$type": "number",
+      "$value": 8,
+      "$description": "Tilt shine: how far the face turns in 3D, in degrees"
+    },
     "orbitBubble": {
       "$type": "dimension",
       "$value": "100px"

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import hrln.interactive.phone2.designsystem.LocalTilt
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
@@ -59,14 +60,17 @@ sealed interface SphereFace {
 
 @Composable
 private fun BoxScope.Face(face: SphereFace, d: Dp, glyphRatio: Float) {
-    when (face) {
-        is SphereFace.Icon -> Image(
-            face.bitmap, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize(),
-        )
-        is SphereFace.Glyph -> {
-            Box(Modifier.matchParentSize().background(face.brush))
-            Glyph(face.icon, vita.rim, d * glyphRatio, Modifier.align(Alignment.Center))
+    // With Tilt shine on, the face rolls a little under the glass, against the reflection
+    Box(Modifier.matchParentSize().faceRoll(LocalTilt.current)) {
+        when (face) {
+            is SphereFace.Icon -> Image(
+                face.bitmap, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            is SphereFace.Glyph -> {
+                Box(Modifier.matchParentSize().background(face.brush))
+                Glyph(face.icon, vita.rim, d * glyphRatio, Modifier.align(Alignment.Center))
+            }
         }
     }
 }
@@ -134,13 +138,9 @@ fun Bubble(
             Face(face, d, glyphRatio = 0.48f)
             Box(Modifier.matchParentSize().sphereLights(d, vita))
             // Crescent gloss: an oval (x .2d, y .07d, .6d × .34d) that stays inside the rim; the fig's
-            // .66d-wide stadium pokes past the circle at its top corners and gets cut by the clip
-            Box(
-                Modifier
-                    .offset(d * 0.2f, d * 0.07f)
-                    .size(d * 0.6f, d * 0.34f)
-                    .background(vita.gloss.brush, OvalShape),
-            )
+            // .66d-wide stadium pokes past the circle at its top corners and gets cut by the clip.
+            // With Tilt shine on it slides as you tilt, with a pool-ball specular spot
+            Box(Modifier.matchParentSize().tiltGloss(vita.gloss, vita.rim, vita.light.core, LocalTilt.current))
             Box(Modifier.matchParentSize().border(Size.bubbleRim, vita.rim, CircleShape))
         }
         // Badge: 26 at x d−24, y −2
@@ -219,6 +219,7 @@ fun Sphere(face: SphereFace, size: Dp, modifier: Modifier = Modifier, drop: andr
     ) {
         Face(face, size, glyphRatio = 0.5f)
         Box(Modifier.matchParentSize().smallSphereLights(size, vita))
+        LocalTilt.current?.let { Box(Modifier.matchParentSize().tiltSpot(vita.rim, vita.light.core, it)) }
         Box(Modifier.matchParentSize().border(if (size >= Size.pillSmall) Spacing.s2 else Size.rimThin * 1.5f, vita.rim, CircleShape))
     }
 }

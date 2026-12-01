@@ -13,7 +13,7 @@ which token). Screens are 393 × 852 dp.
 | 1 | **Welcome**: the wallpaper alone, then "Welcome to", then "phone2", then **Get started** | Get started |
 | 2 | **Setup · Spaces**: which spaces get a page (Talk, Listen, Go, Work, Play) | Continue |
 | 3 | **Setup · Tap**: what a tap on a bubble does (Shortcuts or App) | Continue |
-| 4 | **Setup · Feel**: Moving wallpaper, Haptics, Badges | Continue |
+| 4 | **Setup · Feel**: Moving wallpaper, Haptics, Tilt shine, Badges | Continue |
 | 4b | **Setup · Wallpaper**: match the home-screen wallpaper to Home | Continue (or Not now) |
 | 5 | **Permissions**: default home app, notification access | Continue (or Not now) |
 | 6 | **First arrival**: bubbles drop in, categories pop in | Plays once, on its own |
@@ -67,8 +67,11 @@ the same launcher as before onboarding existed.
 
 ## 4 · Setup · Feel
 
-- "Make it feel right". One glass card: **Moving wallpaper** (Toggle), **Haptics** (Off · Subtle ·
-  Full), **Badges** (Toggle).
+- "Make it feel right" / "Try them, and tilt your phone." One glass card: **Moving wallpaper**
+  (Toggle), **Haptics** (Off · Subtle · Full), **Tilt shine** (Toggle, on, `mdi:rotate-3d-variant`;
+  hidden on a phone without a motion sensor), **Badges** (Toggle).
+- Tilt shine needs no permission, so it's a setting here, not a card on the permissions step.
+  The three sample spheres above the card catch the light as you tilt; turning it off stills them.
 - Each row previews itself: turning the wallpaper off freezes the waves behind the card; picking
   a haptic level plays that level's `Tick`; turning badges off pops the badge off a sample bubble
   in the row.

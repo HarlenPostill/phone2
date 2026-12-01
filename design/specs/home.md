@@ -24,10 +24,15 @@ Screens are 393 × 852 dp.
     is a 22-tall pill. A small search glyph sits on top of the dots (accent on the first page),
     because pulling down from the first page opens search. Scrolling down past the last page loops to the first, even when a category has a single page (it still shows its one dot); up from the first
     page is pull-to-search, so it doesn't loop that way.
-- **Wallpaper** (after the PS3 home screen): a pastel gradient per category (`vita/wallpaper…`),
-  soft bokeh, and a ribbon of thin waves with a soft glow band. The waves drift on their own (one
-  loop per `motion/duration/ambient`). Swiping moves the waves and bokeh (`size/wallpaperParallax`
-  of the screen per page) and blends the hue into the next category's gradient.
+- **Wallpaper** (the PS3 XMB wave): a pastel gradient per category (`vita/wallpaper…`) with the
+  XMB wave across it at 60% down. Two translucent silk sheets (`vita/rim`) run side to side, each
+  twisting so it folds over itself, brightest where it turns edge-on. Their edges are hairlines with
+  a soft glow, four faint strands run along each sheet, and the underside is shaded a touch toward
+  `vita/ink`. A light haze sits along the wave, the corners are a shade deeper, and ~26 specks of
+  light drift through it, twinkling. Everything drifts on its own (one seamless loop per
+  `motion/duration/ambient`); swiping moves it (`size/wallpaperParallax` of the screen per page,
+  sheets and sparkles at slightly different rates) and blends the hue into the next category's
+  gradient. A shader on Android 13+; Android 12 keeps the older ribbon of thin lines with bokeh.
 - **Pull down to search**: pulling down from the top of the list opens the search island over a
   veil (#F1F5FF at 96%).
 - **Under the header**: pages run up under the category bar instead of stopping at it. Bubbles
