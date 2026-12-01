@@ -66,6 +66,17 @@ import hrln.interactive.phone2.designsystem.components.SettingsTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import hrln.interactive.phone2.designsystem.components.Glyph
+import hrln.interactive.phone2.designsystem.components.PageDots
+import hrln.interactive.phone2.designsystem.components.edgeBlur
 
 /**
  * Launcher settings (design/specs/settings.md): its own bubble on Home, labelled "Launcher
@@ -136,7 +147,8 @@ fun SettingsScreen(settings: LauncherSettings, repo: AppRepository, requested: S
             label = "settings page",
         ) { p ->
             LazyColumn(
-                Modifier.fillMaxSize(),
+                // Groups soften into a blur as they scroll up under the status bar
+                Modifier.fillMaxSize().edgeBlur(insets.calculateTopPadding() + Spacing.s8, fade = Spacing.s14),
                 contentPadding = PaddingValues(top = insets.calculateTopPadding() + Spacing.s8, bottom = insets.calculateBottomPadding() + Spacing.s24),
             ) {
                 when (p) {
@@ -220,9 +232,26 @@ private fun LazyListScope.root(settings: LauncherSettings, apps: List<Launchable
             SettingsRow("Badges", divider = true) {
                 Toggle(settings.badges, { settings.badges = it })
             }
+            WallpaperRow(settings)
         }
     }
     item { AboutGroup() }
+}
+
+/** Look and feel › Match wallpaper: the system home wallpaper in All's colours (HomeWallpaper). */
+@Composable
+private fun WallpaperRow(settings: LauncherSettings) {
+    val vita = Phone2.vita
+    val type = Phone2.type.vita
+    val wallpaper = rememberWallpaperMatch(settings)
+    SettingsRow("Match wallpaper", divider = true, onClick = wallpaper.match) {
+        if (wallpaper.matched) {
+            BasicText("Matched", style = type.body.copy(color = vita.mute))
+            Glyph(Mdi.checkBold, vita.mute, Size.iconSmall)
+        } else {
+            BasicText(if (wallpaper.busy) "Matching…" else "Match", style = type.label.copy(color = vita.accent))
+        }
+    }
 }
 
 @Composable
@@ -291,34 +320,90 @@ private fun LazyListScope.hidden(settings: LauncherSettings, apps: List<Launchab
     }
 }
 
+/**
+ * The collection icons in pages of three rows (Settings · Collection › Icon), swiped up and down
+ * like Home's pages, with the same page dots on the right. Opens on the chosen icon's page.
+ */
+@Composable
+private fun IconPages(selected: String, onPick: (String) -> Unit) {
+    val motion = Phone2.motion
+    val pages = remember { CollectionIcons.all.chunked(CollectionIcons.PER_PAGE) }
+    val pager = rememberPagerState(initialPage = pages.indexOfFirst { p -> p.any { it.first == selected } }.coerceAtLeast(0)) { pages.size }
+    val rows = CollectionIcons.PER_PAGE / CollectionIcons.PER_ROW
+    val row = Size.sphere + Spacing.s8 + Spacing.s4 * 2
+    Box(Modifier.fillMaxWidth().height(row * rows + Spacing.s8)) {
+        VerticalPager(
+            state = pager,
+            flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = motion.spring.firm.spec()),
+            modifier = Modifier.fillMaxSize().padding(end = Size.iconSmall + Spacing.s6),
+        ) { p ->
+            Column(Modifier.fillMaxSize().padding(vertical = Spacing.s4)) {
+                pages[p].chunked(CollectionIcons.PER_ROW).forEach { line ->
+                    Row(Modifier.fillMaxWidth().height(row).padding(horizontal = Spacing.s8, vertical = Spacing.s4), horizontalArrangement = Arrangement.SpaceBetween) {
+                        line.forEach { (name, glyph) -> IconChoice(glyph, selected = name == selected) { onPick(name) } }
+                        // A short last row keeps the grid's columns
+                        repeat(CollectionIcons.PER_ROW - line.size) { Spacer(Modifier.size(Size.sphere + Spacing.s8)) }
+                    }
+                }
+            }
+        }
+        PageDots(
+            count = pages.size,
+            position = pager.currentPage + pager.currentPageOffsetFraction,
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = Spacing.s8),
+        )
+    }
+}
+
 private fun LazyListScope.collection(settings: LauncherSettings, c: AppCollection, apps: List<LaunchableApp>, back: () -> Unit) {
     header(c.name, back)
     item {
         SettingsGroup("Name") {
             SettingsRow(null) {
-                SettingsTextField(c.name, { n -> settings.updateCollection(c.id) { it.copy(name = n) } }, placeholder = "Collection name", modifier = Modifier.weight(1f))
+                SettingsTextField(
+                    c.name, { n -> settings.updateCollection(c.id) { it.copy(name = n) } },
+                    placeholder = "Collection name",
+                    maxLength = AppCollection.NAME_MAX,
+                    modifier = Modifier.weight(1f),
+                )
+                // The cap keeps the open chip on screen; the count shows how close you are
+                BasicText("${c.name.length}/${AppCollection.NAME_MAX}", style = Phone2.type.vita.body.copy(color = Phone2.vita.mute))
             }
         }
     }
     item {
-        SettingsGroup("Icon") {
-            CollectionIcons.all.chunked(6).forEach { line ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s8, vertical = Spacing.s4), horizontalArrangement = Arrangement.SpaceBetween) {
-                    line.forEach { (name, glyph) ->
-                        IconChoice(glyph, selected = name == c.icon) { settings.updateCollection(c.id) { it.copy(icon = name) } }
-                    }
-                }
-            }
-        }
+        SettingsGroup("Icon") { IconPages(c.icon) { name -> settings.updateCollection(c.id) { it.copy(icon = name) } } }
     }
     item {
         // What was in the collection when you opened it comes first; the order then holds still
         // while you toggle, so rows don't jump under your finger
         val opened = remember(c.id, apps) { c.apps.toSet() }
         val ordered = remember(opened, apps) { apps.sortedBy { if (it.component.flattenToString() in opened) 0 else 1 } }
+        var query by rememberSaveable(c.id) { mutableStateOf("") }
+        val q = query.trim()
+        val shown = remember(ordered, q) { if (q.isEmpty()) ordered else ordered.filter { it.label.contains(q, ignoreCase = true) } }
         SettingsGroup("Apps · ${apps.count { it in c }}") {
-            ordered.forEachIndexed { i, app ->
-                SettingsRow(app.label, divider = i > 0, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {
+            SettingsRow(null, leading = { GlyphSphere(Mdi.magnify, on = q.isNotEmpty()) }) {
+                SettingsTextField(
+                    query, { query = it },
+                    placeholder = "Search apps",
+                    words = false,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                    modifier = Modifier.weight(1f),
+                )
+                if (query.isNotEmpty()) {
+                    Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable { query = "" }.padding(Spacing.s4)) {
+                        Glyph(Mdi.close, Phone2.vita.mute, Size.icon)
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                SettingsRow(null, divider = true) {
+                    BasicText("No apps match \u201c$q\u201d", style = Phone2.type.vita.body.copy(color = Phone2.vita.mute))
+                }
+            }
+            shown.forEach { app ->
+                SettingsRow(app.label, divider = true, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {
                     Toggle(app in c, { settings.setInCollection(c.id, app, it) })
                 }
             }

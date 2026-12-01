@@ -31,6 +31,9 @@ class LauncherSettings private constructor(private val prefs: SharedPreferences)
     var haptics by pref(HapticLevel.Subtle, "haptics") { HapticLevel.valueOf(it) }
     var badges by pref(true, "badges")
 
+    /** The id the system gave phone2's matched home wallpaper (HomeWallpaper), or -1. */
+    var wallpaperId by pref(-1, "wallpaperId") { it.toInt() }
+
     // Onboarding (design/specs/onboarding.md): shown until done; the drop-in plays once after it
     var onboardingDone by pref(false, "onboardingDone")
     var firstArrivalPlayed by pref(false, "firstArrivalPlayed")
@@ -68,7 +71,7 @@ class LauncherSettings private constructor(private val prefs: SharedPreferences)
     fun createCollection(name: String, apps: List<LaunchableApp> = emptyList()): AppCollection {
         val c = AppCollection(
             id = java.util.UUID.randomUUID().toString(),
-            name = name.trim().ifEmpty { "Collection ${collections.size + 1}" },
+            name = name.trim().take(AppCollection.NAME_MAX).ifEmpty { "Collection ${collections.size + 1}" },
             icon = CollectionIcons.next(collections.map { it.icon }),
             apps = apps.map { it.component.flattenToString() },
         )

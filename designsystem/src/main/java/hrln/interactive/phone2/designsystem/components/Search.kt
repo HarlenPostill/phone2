@@ -58,6 +58,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import hrln.interactive.phone2.designsystem.Phone2
@@ -102,9 +105,12 @@ fun SearchIsland(
         ) {
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) RollingPlaceholder(placeholders, type.query.copy(color = vita.mute))
+                // A query kept from last time comes back with the cursor at its end
+                var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+                if (field.text != query) field = TextFieldValue(query, TextRange(query.length))
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = field,
+                    onValueChange = { field = it; if (it.text != query) onQueryChange(it.text) },
                     singleLine = true,
                     textStyle = type.query.copy(color = vita.ink),
                     cursorBrush = SolidColor(vita.accent),
@@ -188,12 +194,18 @@ fun TopHit(
     enterHint: String? = "↵ OPENS",
 ) {
     val type = Phone2.type.vita
+    val motion = Phone2.motion
     val shape = RoundedCornerShape(Size.topHitRadius)
+    // Presses like a pill (no grey press rectangle)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) motion.pressedScale.pill else 1f, motion.spring.bouncy.spec(), label = "top hit press")
     Column(
         modifier
             .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .glass(shape, vita.topHit.brush, vita, dropY = Dp0, dropBlur = Dp0, rim = vita.topHit.start)
-            .clickable(onClick = onOpen)
+            .clickable(interaction, null, role = Role.Button, onClick = onOpen)
             .padding(Spacing.s10),
         verticalArrangement = Arrangement.spacedBy(Spacing.s10),
     ) {
@@ -213,11 +225,15 @@ fun TopHit(
         if (actions.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
                 actions.take(3).forEach { (label, run) ->
+                    val chip = remember { MutableInteractionSource() }
+                    val chipPressed by chip.collectIsPressedAsState()
+                    val chipScale by animateFloatAsState(if (chipPressed) motion.pressedScale.pill else 1f, motion.spring.bouncy.spec(), label = "action press")
                     Box(
                         Modifier
                             .weight(1f, fill = false)
+                            .graphicsLayer { scaleX = chipScale; scaleY = chipScale }
                             .glass(CircleShape, vita.pillOn.brush, vita, dropY = Spacing.s2, dropBlur = Spacing.s6)
-                            .clickable(onClick = run)
+                            .clickable(chip, null, role = Role.Button, onClick = run)
                             .padding(horizontal = Spacing.s10 + Size.rimThin, vertical = Spacing.s6 + Size.rimThin),
                     ) { BasicText(label, style = type.body.copy(color = vita.topHitAction, fontWeight = type.label.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
