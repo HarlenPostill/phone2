@@ -26,7 +26,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +58,8 @@ import kotlinx.coroutines.launch
 /**
  * Segmented switch (Components › Segmented): a `vita/track` capsule with a glossy `vita/routeOn`
  * thumb that slides to the chosen option on the firm spring; labels change colour on
- * `motion/duration/short`. [item] draws each option in the colour it's given.
+ * `motion/duration/short`. Tap an option, or drag the thumb across: it follows the finger and
+ * picks the option under it. [item] draws each option in the colour it's given.
  */
 @Composable
 fun <T> Segmented(
@@ -65,8 +74,15 @@ fun <T> Segmented(
     val x = remember { Animatable(0f) }
     val w = remember { Animatable(0f) }
     val target = bounds[selected]
-    LaunchedEffect(selected, target) {
+    // Dragging: the thumb follows the finger and picks whatever option it's over; letting go
+    // settles it onto that option on the firm spring
+    var dragging by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(selected)
+    val change by rememberUpdatedState(onChange)
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(selected, target, dragging) {
         target ?: return@LaunchedEffect
+        if (dragging) return@LaunchedEffect
         if (w.value == 0f) { x.snapTo(target.first); w.snapTo(target.second); return@LaunchedEffect }
         launch { x.animateTo(target.first, motion.spring.firm.spec()) }
         w.animateTo(target.second, motion.spring.firm.spec())
@@ -82,6 +98,26 @@ fun <T> Segmented(
                 val r = CornerRadius(size.height / 2)
                 drawRoundRect(shadow.copy(alpha = shadow.alpha * 0.5f), Offset(x.value, Size.rimThin.toPx() * 2), androidx.compose.ui.geometry.Size(w.value, size.height), r)
                 drawRoundRect(thumb, Offset(x.value, 0f), androidx.compose.ui.geometry.Size(w.value, size.height), r)
+            }
+            .pointerInput(options) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = { dragging = false },
+                    onDragCancel = { dragging = false },
+                ) { pointer, dx ->
+                    if (bounds.isEmpty() || w.value <= 0f) return@detectHorizontalDragGestures
+                    pointer.consume()
+                    val lo = bounds.values.minOf { it.first }
+                    val hi = bounds.values.maxOf { it.first + it.second }
+                    val nx = (x.value + dx).coerceIn(lo, hi - w.value)
+                    val centre = nx + w.value / 2
+                    val over = options.minBy { o -> bounds[o]?.let { abs(it.first + it.second / 2 - centre) } ?: Float.MAX_VALUE }
+                    scope.launch { x.snapTo(nx) }
+                    if (over != current) {
+                        bounds[over]?.let { b -> scope.launch { w.animateTo(b.second, motion.spring.firm.spec()) } }
+                        change(over)
+                    }
+                }
             },
         horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
     ) {
@@ -264,7 +300,8 @@ fun <T> SpacePicks(options: List<T>, selected: T?, icon: (T) -> androidx.compose
 
 /**
  * A settings text field: `type/label` text in a `vita/track` capsule, an accent cursor and a muted
- * [placeholder]. [onDone] runs on the keyboard's Done.
+ * [placeholder]. The keyboard's Done runs [onDone] and puts the keyboard away. [maxLength] caps
+ * what can be typed.
  */
 @Composable
 fun SettingsTextField(
@@ -273,27 +310,31 @@ fun SettingsTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    maxLength: Int = Int.MAX_VALUE,
+    words: Boolean = true,
+    imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Done,
     onDone: () -> Unit = {},
 ) {
     val type = Phone2.type.vita
+    val focus = LocalFocusManager.current
     androidx.compose.foundation.text.BasicTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { onChange(it.take(maxLength)) },
         singleLine = true,
         textStyle = type.label.copy(color = vita.ink),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(vita.accent),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
-            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            capitalization = if (words) androidx.compose.ui.text.input.KeyboardCapitalization.Words else androidx.compose.ui.text.input.KeyboardCapitalization.None,
+            imeAction = imeAction,
         ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onDone(); focus.clearFocus() }),
         modifier = modifier.then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
         decorationBox = { inner ->
             Box(
                 Modifier.background(vita.track, CircleShape).padding(horizontal = Spacing.s12, vertical = Spacing.s8),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) BasicText(placeholder, style = type.label.copy(color = vita.mute))
+                if (value.isEmpty()) BasicText(placeholder, style = type.label.copy(color = vita.mute), maxLines = 1)
                 inner()
             }
         },

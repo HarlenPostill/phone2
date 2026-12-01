@@ -77,6 +77,7 @@ class HomeState(val repo: AppRepository, val notifications: SampleNotifications,
     /** Onboarding is over Home: the first arrival waits until it's gone. */
     var onboardingOpen by mutableStateOf(false)
     val arrival = Arrival()
+    val search = SearchMemory()
 }
 
 /**
@@ -314,6 +315,8 @@ fun HomeScreen(state: HomeState) {
     }
     // ── Add to collection: the long-press orbit's Collections action opens this picker
     var picking by remember { mutableStateOf<LaunchableApp?>(null) }
+    // ── Notification history: the long-press orbit's Notifications action
+    var historyOf by remember { mutableStateOf<LaunchableApp?>(null) }
     fun openCollectionSettings(id: String?) {
         view.context.startActivity(android.content.Intent(view.context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_COLLECTION, id))
     }
@@ -327,6 +330,7 @@ fun HomeScreen(state: HomeState) {
     BackHandler(enabled = searchOpen) { closeSearch() }
     BackHandler(enabled = !searchOpen && spaceOpen) { spaceOpen = false }
     BackHandler(enabled = picking != null) { picking = null }
+    BackHandler(enabled = historyOf != null) { historyOf = null }
     LaunchedEffect(pager) { snapshotFlow { pager.isScrollInProgress }.collect { if (it) spaceOpen = false } }
 
     // Home pressed while home: close the orbit or search, else go back to All
@@ -364,7 +368,7 @@ fun HomeScreen(state: HomeState) {
     }
     fun longPress(app: LaunchableApp, bounds: android.graphics.Rect?) {
         haptics.perform(Haptic.LongPress)
-        space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush) { picking = app })
+        space = OpenSpace(app, bounds, state.repo.systemActions(app, actionBrush, onCollections = { picking = app }, onNotifications = { historyOf = app }))
         spaceOpen = true
     }
     val host = remember(state, actionBrush) {
@@ -414,7 +418,34 @@ fun HomeScreen(state: HomeState) {
                 },
         ) {
             PagerWallpaper(pages, position, moving = settings.movingWallpaper) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
-            Column(Modifier.fillMaxSize()) {
+            // The pages run under the category bar (and blur as they go under it: edgeBlur)
+            val header = statusTop + Spacing.s6 + Size.categoryBar
+            HorizontalPager(
+                state = pager,
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = motion.spring.firm.spec()),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(pullConnection)
+                    .graphicsLayer { translationY = pullPx * 0.6f },
+            ) { page ->
+                androidx.compose.runtime.CompositionLocalProvider(LocalArrival provides if (arriving) arrival else null) {
+                when (val c = pages[page.mod(pages.size)]) {
+                    Category.All -> AllPage(gridApps, host, header, navBottom)
+                    Category.Unread -> UnreadPage(
+                        apps = notices.map { it.packageName }.distinct().mapNotNull { appsByPackage[it]?.firstOrNull() },
+                        unread = notices.size,
+                        host = host,
+                        header = header,
+                        reserved = sheetHeight,
+                        onMarkAllRead = { haptics.perform(Haptic.Confirm); state.notifications.markAllRead() },
+                    )
+                    is Category.OfSpace -> SpacePage(c.space, gridApps.filter { it.space == c.space }, host, header, navBottom)
+                    is Category.OfCollection -> CollectionPage(settings.collection(c.id), gridApps, host, header, navBottom) { openCollectionSettings(c.id) }
+                }
+                }
+            }
+            Column(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(statusTop + Spacing.s6))
                 CategoryBar(
                     items = Category.withCollections(settings.collections).map {
@@ -431,31 +462,6 @@ fun HomeScreen(state: HomeState) {
                     // First arrival: the chips pop in one by one after the bubbles land
                     entrance = if (arriving) { i -> pop(arrival.clock.value - ArrivalTiming.CHIPS - i * ArrivalTiming.CHIP) } else null,
                 )
-                HorizontalPager(
-                    state = pager,
-                    beyondViewportPageCount = 1,
-                    flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = motion.spring.firm.spec()),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .nestedScroll(pullConnection)
-                        .graphicsLayer { translationY = pullPx * 0.6f },
-                ) { page ->
-                    androidx.compose.runtime.CompositionLocalProvider(LocalArrival provides if (arriving) arrival else null) {
-                    when (val c = pages[page.mod(pages.size)]) {
-                        Category.All -> AllPage(gridApps, host, navBottom)
-                        Category.Unread -> UnreadPage(
-                            apps = notices.map { it.packageName }.distinct().mapNotNull { appsByPackage[it]?.firstOrNull() },
-                            unread = notices.size,
-                            host = host,
-                            reserved = sheetHeight,
-                            onMarkAllRead = { haptics.perform(Haptic.Confirm); state.notifications.markAllRead() },
-                        )
-                        is Category.OfSpace -> SpacePage(c.space, gridApps.filter { it.space == c.space }, host, navBottom)
-                        is Category.OfCollection -> CollectionPage(settings.collection(c.id), gridApps, host, navBottom) { openCollectionSettings(c.id) }
-                    }
-                    }
-                }
             }
         }
 
@@ -493,7 +499,16 @@ fun HomeScreen(state: HomeState) {
             onClose = { picking = null },
         )
 
+        NotificationHistory(
+            app = historyOf,
+            notifications = state.notifications,
+            onOpen = { app, n -> historyOf = null; state.notifications.markRead(n.id); open(app, null) },
+            onSettings = { app -> historyOf = null; state.repo.notificationSettings(app) },
+            onClose = { historyOf = null },
+        )
+
         SearchOverlay(
+            memory = state.search,
             startMode = settings.searchMode,
             open = searchOpen,
             progress = searchProgress,

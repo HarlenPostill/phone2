@@ -10,14 +10,15 @@ page of `phone2.fig`, with its parts on the **Components · Settings** board.
   `mdi:tune` glyph. (A cog would read as the system Settings app, which sits on the same grid.)
   It's in All only, never in a space, and has no "NEW" tag.
 - It's also a search result: typing "launcher" or "settings" brings it up as an app, top hit
-  included, with App info as its chip.
+  included. It has no App info chip: that would be phone2's own app info, not settings.
 - It's its own activity (`SettingsActivity`, label "Launcher settings"), so it also shows in other
   launchers' app lists. Back, or "‹ Home" at the top, returns to Home.
 - Long-pressing its bubble gives App info and Notifications only (no Play Store or Uninstall).
 
 ## Layout
 
-- Background `vita/wallpaper` (no waves or bokeh). Content scrolls under the status bar.
+- Background `vita/wallpaper` (no waves or bokeh). Content scrolls under the status bar, blurring
+  into it rather than being cut off (home.md › Under the header).
 - "‹ Home" (or "‹ Settings" on a sub-page) in `vita/accent`, then the page title in `type/title`.
 - Groups: a Geist Mono caption (`type/caption`, `vita/mute`), then a `vita/glass` card, radius 24
   (`size/settingsRadius`), 14 from the screen edges.
@@ -29,7 +30,9 @@ page of `phone2.fig`, with its parts on the **Components · Settings** board.
   - **Toggle**: 44 × 26 (`size/toggleWidth`, `size/toggleHeight`), `vita/track` off and the glossy
     `vita/routeOn` on, with a white 20 knob (`size/toggleKnob`) that slides on `spring/bouncy`.
   - **Segmented**: the search App switch, generalised. The `vita/routeOn` thumb slides on
-    `spring/firm`.
+    `spring/firm`. Tap an option, or drag the thumb: it follows the finger and picks the option
+    it's over, then settles on it when you let go.
+  - **Text field**: a `vita/track` capsule. The keyboard's Done (or Search) puts the keyboard away.
   - **Disclosure**: a muted value and a chevron, for rows that open a sub-page or the system.
 
 ## Settings
@@ -49,6 +52,7 @@ page of `phone2.fig`, with its parts on the **Components · Settings** board.
 | Look and feel | Moving wallpaper | Toggle | Off: the waves hold still (they still follow swipes) |
 | Look and feel | Haptics | Off · Subtle · Full | motion.md › Haptics. Full uses firmer clicks for ticks and focus |
 | Look and feel | Badges | Toggle | Off: no counts on bubbles |
+| Look and feel | Match wallpaper | Match / Matched ✓ | Sets the system home-screen wallpaper to All's gradient (onboarding.md › Setup · Wallpaper). "Matched" while it's still the one phone2 set |
 | About | Default home app | › phone2 / Change | Opens the system's home app picker |
 | About | Version | Text | The app's version name |
 

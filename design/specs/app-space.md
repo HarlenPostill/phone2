@@ -27,10 +27,16 @@ the Proposals page that held them has been removed:
 - **Badges:** a bubble with unread notifications can show the latest one in the space (B shows
   it in the header).
 - **Long-press** opens the same orbit with the app's system actions instead of its shortcuts:
-  **App info**, **Notifications** (the app's notification settings), **Play Store** (its store
+  **App info**, **Notifications** (the app's notification history, below), **Play Store** (its store
   page, only when the Play Store installed it) and **Uninstall** (only for apps that aren't part of
   the system). They're glyph spheres on `vita/badge` with white glyphs. There's no name pill on
   long-press any more.
+- **Notification history**: Notifications opens a glass card that rises from the bottom over
+  `vita/veil` (like Add to collection): the app and **Done**, then everything the app has sent,
+  read or not, newest first: sender (`type/label`), message (`type/body`, `vita/mute`, two lines),
+  the time, and the accent unread dot on unread ones. Tapping one marks it read and opens the app.
+  The last row, **Notification settings ›**, opens the system's settings for the app. Empty, it
+  says "No notifications yet". Marking things read (Unread, opening the app) keeps them here.
 - **Search** is unchanged: its top hit already shows shortcuts as chips.
 
 ## Limits

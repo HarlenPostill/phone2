@@ -134,22 +134,23 @@ class AppRepository(private val context: Context) {
             }
         }
 
-    /** The app's shortcuts as chips (search top hit), plus App info. */
+    /** The app's shortcuts as chips (search top hit), plus App info (not for Launcher settings, whose would be phone2's). */
     fun actions(app: LaunchableApp): List<AppAction> {
         val shortcuts = shortcutInfos(app)
         val fromApp = shortcuts.take(2).mapNotNull { s ->
             val label = (s.shortLabel ?: s.longLabel)?.toString() ?: return@mapNotNull null
             AppAction(label) { runCatching { launcherApps.startShortcut(s, null, null) } }
         }
-        return fromApp + AppAction("App info") { appInfo(app) }
+        return if (isOwn(app)) fromApp else fromApp + AppAction("App info") { appInfo(app) }
     }
 
     /**
      * The long-press actions for [app] as glyph spheres on [brush]: Collections (when
-     * [onCollections] is given), App info, Notifications, its store page (when the Play Store
-     * installed it) and Uninstall (when it isn't a system app).
+     * [onCollections] is given), App info, Notifications (its history in [onNotifications] when
+     * given, else the system's settings for it), its store page (when the Play Store installed it)
+     * and Uninstall (when it isn't a system app).
      */
-    fun systemActions(app: LaunchableApp, brush: Brush, onCollections: (() -> Unit)? = null): List<AppShortcut> {
+    fun systemActions(app: LaunchableApp, brush: Brush, onCollections: (() -> Unit)? = null, onNotifications: (() -> Unit)? = null): List<AppShortcut> {
         val pkg = app.packageName
         val pm = context.packageManager
         val own = pkg == context.packageName
@@ -159,7 +160,7 @@ class AppRepository(private val context: Context) {
             if (onCollections != null && !own) AppShortcut("collections", "Collections", SphereFace.Glyph(Mdi.folderPlus, brush)) { onCollections() } else null,
             AppShortcut("app-info", "App info", SphereFace.Glyph(Mdi.informationOutline, brush)) { appInfo(app) },
             AppShortcut("notifications", "Notifications", SphereFace.Glyph(Mdi.bell, brush)) {
-                start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
+                onNotifications?.invoke() ?: notificationSettings(app)
             },
             if (fromPlay && !own) AppShortcut("store", "Play Store", SphereFace.Glyph(Mdi.googlePlay, brush)) {
                 if (!start(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).setPackage(PLAY_STORE))) {
@@ -170,6 +171,10 @@ class AppRepository(private val context: Context) {
                 start(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)))
             } else null,
         )
+    }
+
+    fun notificationSettings(app: LaunchableApp) {
+        start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName))
     }
 
     fun appInfo(app: LaunchableApp) {

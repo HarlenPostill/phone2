@@ -60,6 +60,23 @@ import hrln.interactive.phone2.designsystem.components.TopHit
 import hrln.interactive.phone2.designsystem.components.WebRow
 
 /**
+ * What search keeps between openings (home.md › Pull down to search): close it by accident and
+ * the query and mode are still there if you reopen it within [KEEP_MS]. Running a search, opening
+ * a link or an app clears them.
+ */
+class SearchMemory {
+    var query by mutableStateOf("")
+    var mode by mutableStateOf<SearchMode?>(null)
+    var closedAt = 0L
+
+    fun clear() { query = ""; mode = null }
+
+    companion object {
+        const val KEEP_MS = 60_000L
+    }
+}
+
+/**
  * Search (home.md › Pull down to search): the island comes down over a `vita/veil` as you pull
  * ([progress] follows the finger, then springs to 1 when [open]). Auto picks an app, a link, a web
  * search or the assistant from the query ([route]); Web always searches the web, Ask always asks the
@@ -67,6 +84,7 @@ import hrln.interactive.phone2.designsystem.components.WebRow
  */
 @Composable
 fun SearchOverlay(
+    memory: SearchMemory,
     startMode: SearchMode,
     open: Boolean,
     progress: () -> Float,
@@ -80,22 +98,26 @@ fun SearchOverlay(
     val motion = Phone2.motion
     if (!open && progress() <= 0f) return
 
-    var query by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(startMode) }
+    val query = memory.query
+    val mode = memory.mode ?: startMode
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     LaunchedEffect(open) {
         if (open) {
+            // Back within a minute of closing: carry on where you were
+            if (System.currentTimeMillis() - memory.closedAt > SearchMemory.KEEP_MS) memory.clear()
             runCatching { focus.requestFocus() }
             keyboard?.show()
         } else {
+            memory.closedAt = System.currentTimeMillis()
             focusManager.clearFocus()
             keyboard?.hide()
-            query = ""
-            mode = startMode
         }
     }
+    // Something was opened or searched: nothing to come back to
+    fun finish() { memory.clear(); onClose() }
+    fun launch(app: LaunchableApp) { memory.clear(); onLaunch(app) }
 
     val q = query.trim()
     val matches = remember(q, apps) {
@@ -111,10 +133,10 @@ fun SearchOverlay(
     fun submit() {
         if (q.isEmpty()) return
         when (routeTo) {
-            SearchRoute.App -> top?.let(onLaunch) ?: run { repo.webSearch(q); onClose() }
-            SearchRoute.Link -> { repo.openUrl(q); onClose() }
-            SearchRoute.Ask -> { repo.ask(q); onClose() }
-            SearchRoute.Web -> { repo.webSearch(q); onClose() }
+            SearchRoute.App -> top?.let(::launch) ?: run { repo.webSearch(q); finish() }
+            SearchRoute.Link -> { repo.openUrl(q); finish() }
+            SearchRoute.Ask -> { repo.ask(q); finish() }
+            SearchRoute.Web -> { repo.webSearch(q); finish() }
         }
     }
 
@@ -141,9 +163,9 @@ fun SearchOverlay(
         ) {
             SearchIsland(
                 query = query,
-                onQueryChange = { query = it },
+                onQueryChange = { memory.query = it },
                 mode = mode,
-                onModeChange = { if (it != mode) haptics.perform(Haptic.Tick); mode = it },
+                onModeChange = { if (it != mode) haptics.perform(Haptic.Tick); memory.mode = it },
                 onSubmit = ::submit,
                 focusRequester = focus,
                 placeholders = PLACEHOLDERS,
@@ -168,8 +190,8 @@ fun SearchOverlay(
                                     face = SphereFace.Icon(app.icon),
                                     name = app.label,
                                     matched = if (app.label.startsWith(q, ignoreCase = true)) q.length else 0,
-                                    onOpen = { onLaunch(app) },
-                                    actions = appActions.map { it.label to { it.run(); onClose() } },
+                                    onOpen = { launch(app) },
+                                    actions = appActions.map { it.label to { it.run(); finish() } },
                                     enterHint = if (routeTo == SearchRoute.App) "↵ OPENS" else null,
                                 )
                             }
@@ -192,7 +214,7 @@ fun SearchOverlay(
                             more.forEachIndexed { i, app ->
                                 key(app.key) {
                                     Pop(i, Modifier.weight(1f, fill = false)) {
-                                        GlassPill(onClick = { onLaunch(app) }) {
+                                        GlassPill(onClick = { launch(app) }) {
                                             Sphere(SphereFace.Icon(app.icon), Size.sphereSmall)
                                             BasicText(app.label, style = type.body.copy(color = vita.ink, fontWeight = type.query.fontWeight), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
@@ -204,7 +226,7 @@ fun SearchOverlay(
                     Section(visible = mode != SearchMode.Web, index = 1, key = mode) {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.s6)) {
                             SectionCaption("Ask", Modifier.padding(horizontal = Spacing.s14))
-                            AskCard(prompt = q, detail = "Opens your assistant", onClick = { repo.ask(q); onClose() }, enter = routeTo == SearchRoute.Ask)
+                            AskCard(prompt = q, detail = "Opens your assistant", onClick = { repo.ask(q); finish() }, enter = routeTo == SearchRoute.Ask)
                         }
                     }
                     Section(visible = mode != SearchMode.Ask, index = 2, key = mode) {
@@ -214,8 +236,8 @@ fun SearchOverlay(
                                 routeTo == SearchRoute.Link,
                                 enter = expandVertically(motion.spring.firm.spec()),
                                 exit = shrinkVertically(motion.tween(motion.duration.short)),
-                            ) { WebRow("Open $q", onClick = { repo.openUrl(q); onClose() }, icon = Mdi.web, enter = true) }
-                            WebRow(q, onClick = { repo.webSearch(q); onClose() }, enter = routeTo == SearchRoute.Web)
+                            ) { WebRow("Open $q", onClick = { repo.openUrl(q); finish() }, icon = Mdi.web, enter = true) }
+                            WebRow(q, onClick = { repo.webSearch(q); finish() }, enter = routeTo == SearchRoute.Web)
                         }
                     }
                 }

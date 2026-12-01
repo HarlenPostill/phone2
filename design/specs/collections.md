@@ -20,12 +20,19 @@ can be in any number of collections. Drawn as **Home · Add to collection** and
 ## Editing one (Settings · Collection)
 
 - **Name**: a text field; the title and chip follow as you type. A blank name shows "Untitled".
-- **Icon**: 12 choices in two rows of six (`IconChoice`): star, heart, home, folder, camera,
-  coffee, cart, dumbbell, palette, airplane, school, sparkle. The chosen one is on `vita/badge`
-  with an accent ring; the rest are flat `vita/track` discs with a muted glyph. A new collection
-  takes the first icon no other collection uses.
-- **Apps · N**: every app with a toggle. What was in the collection when you opened the page comes
-  first; the order holds still while you toggle, so rows don't jump.
+  Names stop at 18 characters (`AppCollection.NAME_MAX`) so the open chip always fits on screen;
+  a muted "11/18" on the right shows how close you are. Done on the keyboard puts it away.
+- **Icon**: 54 choices (`IconChoice`), in pages of three rows of six that swipe up and down like
+  Home's pages, with the same page dots on the right. It opens on the chosen icon's page. The
+  first page is the original twelve (star, heart, home, folder, camera, coffee, cart, dumbbell,
+  palette, airplane, school, sparkle) and six more; then food, places, nature, weather, money,
+  making, media, health and people. The chosen one is on `vita/badge` with an accent ring; the
+  rest are flat `vita/track` discs with a muted glyph. A new collection takes the first icon no
+  other collection uses.
+- **Apps · N**: a **Search apps** field first (magnifier sphere, a clear ✕ while there's a
+  query), then every app with a toggle, filtered to names containing the query. What was in the
+  collection when you opened the page comes first; the order holds still while you toggle, so
+  rows don't jump. No match says "No apps match “…”".
 - **Delete collection**: its apps stay on Home.
 
 ## On Home

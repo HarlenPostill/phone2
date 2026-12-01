@@ -12,6 +12,9 @@
     <!-- Uninstall from a bubble's long-press actions -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Match the home-screen wallpaper to Home (onboarding and Settings › Look and feel) -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <application
         android:label="@string/app_name"
         android:supportsRtl="true"

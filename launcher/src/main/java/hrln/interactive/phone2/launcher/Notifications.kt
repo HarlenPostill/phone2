@@ -12,7 +12,12 @@ data class Notice(val id: String, val packageName: String, val sender: String, v
  * NotificationListenerService can implement the same interface later.
  */
 interface NotificationSource {
+    /** What's unread, newest first. */
     val notices: List<Notice>
+    /** Everything that's come in, read or not, newest first. */
+    val history: List<Notice>
+    fun isRead(id: String): Boolean
+    fun historyFor(packageName: String): List<Notice> = history.filter { it.packageName == packageName }
     fun markRead(id: String)
     fun markAppRead(packageName: String)
     fun markAllRead()
@@ -25,8 +30,11 @@ interface NotificationSource {
  * generic ones so Unread always has something to show.
  */
 class SampleNotifications : NotificationSource {
-    override var notices by mutableStateOf(emptyList<Notice>())
+    override var history by mutableStateOf(emptyList<Notice>())
         private set
+    private var read by mutableStateOf(emptySet<String>())
+    override val notices: List<Notice> get() = history.filter { it.id !in read }
+    override fun isRead(id: String) = id in read
     private var seeded = false
 
     fun seed(apps: List<LaunchableApp>, now: Long = System.currentTimeMillis()) {
@@ -43,12 +51,13 @@ class SampleNotifications : NotificationSource {
         if (out.isEmpty()) {
             apps.filter { it.space == Space.Talk || it.space == Space.Work }.take(4).forEach { add(it.packageName, it.label, "New activity") }
         }
-        notices = out.sortedByDescending { it.postedAt }
+        history = out.sortedByDescending { it.postedAt }
     }
 
-    override fun markRead(id: String) { notices = notices.filterNot { it.id == id } }
-    override fun markAppRead(packageName: String) { notices = notices.filterNot { it.packageName == packageName } }
-    override fun markAllRead() { notices = emptyList() }
+    // Reading a notification keeps it in [history]
+    override fun markRead(id: String) { read = read + id }
+    override fun markAppRead(packageName: String) { read = read + history.filter { it.packageName == packageName }.map { it.id } }
+    override fun markAllRead() { read = history.map { it.id }.toSet() }
 
     private companion object {
         val SAMPLES: List<Pair<String, List<Pair<String, String>>>> = listOf(

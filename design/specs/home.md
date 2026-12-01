@@ -30,6 +30,10 @@ Screens are 393 × 852 dp.
   of the screen per page) and blends the hue into the next category's gradient.
 - **Pull down to search**: pulling down from the top of the list opens the search island over a
   veil (#F1F5FF at 96%).
+- **Under the header**: pages run up under the category bar instead of stopping at it. Bubbles
+  that scroll up past the first row's place cross-fade (over 24) into a blurred copy (radius 12)
+  that thins out towards the top, so they go under the bar, Unread's "12 unread · Mark all read"
+  row and Listen's strip like frosted glass, not a hard cut (`Modifier.edgeBlur`).
 
 ## Pages
 
@@ -87,7 +91,13 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
   starts an app's name (or a word in it) opens the app; anything else is a web search. **Web**
   always hands the query to the browser (`ACTION_WEB_SEARCH`) and **Ask** always to the default
   assistant (`ACTION_ASSIST`). A "↵" marks the row Enter will use. Web and Ask show only their row.
-- The switch's thumb slides between modes (`spring/firm`). The island has no orb; the Ask card keeps it.
+- The switch's thumb slides between modes (`spring/firm`), and can be dragged across them. The island has no orb; the Ask card keeps it.
+- The top hit presses like a pill (scales on `spring/bouncy`), with no grey press highlight; so do
+  its action chips.
+- **Kept query**: closing search without using it (tapping outside, Back, Home) keeps the query
+  and mode for a minute (`SearchMemory.KEEP_MS`), in case it was an accident; reopening within
+  that brings them back with the cursor at the end. Opening an app, a link, a web search or Ask
+  clears them.
 - Long-press a bubble to open its system actions (App info, Notifications, Play Store, Uninstall) in the orbit; see app-space.md.
 - The bubble's gloss is an oval (x .2d, y .07d, .6d × .34d) so it stays inside the rim; the fig's
   wider stadium gets cut by the circle on a real screen.

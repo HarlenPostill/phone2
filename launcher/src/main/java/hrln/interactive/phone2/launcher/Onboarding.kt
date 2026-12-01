@@ -109,10 +109,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Onboarding (design/specs/onboarding.md): the welcome, three setup pages, permissions. Every
+// Onboarding (design/specs/onboarding.md): the welcome, four setup pages, permissions. Every
 // choice is a LauncherSettings value with Settings' defaults, so skipping through changes nothing.
 
-private enum class Step { Welcome, Spaces, Tap, Feel, Permissions }
+private enum class Step { Welcome, Spaces, Tap, Feel, Wallpaper, Permissions }
 
 /** The setup steps the progress dots count (everything after the welcome). */
 private val SETUP = Step.entries.drop(1)
@@ -123,8 +123,10 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
     val motion = Phone2.motion
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var step by remember { mutableStateOf(Step.Welcome) }
+    // Saveable: setting the wallpaper can recreate the activity (the system's colours change)
+    var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Step.Welcome) }
     BackHandler(enabled = step != Step.Welcome) { step = Step.entries[step.ordinal - 1] }
+    val wallpaper = rememberWallpaperMatch(settings)
 
     // The wallpaper moves forward with you: each step blends round the categories' colours and
     // slides the waves on. On the welcome they sweep in fast and slow to the ambient drift.
@@ -133,6 +135,8 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
         Step.Spaces -> vita.wallpaperTalk
         Step.Tap -> vita.wallpaperGo
         Step.Feel -> vita.wallpaperPlay
+        // Home's own colours: what the wallpaper step offers
+        Step.Wallpaper -> vita.wallpaper
         Step.Permissions -> vita.wallpaperUnread
     }
     val start by animateColorAsState(hue.start, motion.tween(motion.duration.long), label = "wall start")
@@ -177,6 +181,7 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
                         Step.Spaces -> { Head(Mdi.shape, vita.badge.brush, "Pick your spaces", "Each one gets its own page on Home."); SpacesStep(settings) }
                         Step.Tap -> { Head(Mdi.gestureTap, vita.success.brush, "What should a tap do?", "You can change it later in Settings."); TapStep(settings) }
                         Step.Feel -> { Head(Mdi.creation, vita.orb.brush, "Make it feel right", "Try them: they change as you go."); FeelStep(settings) }
+                        Step.Wallpaper -> { Head(Mdi.imageFilterHdr, vita.routeOn.brush, "Match your wallpaper", "So leaving an app fades straight into Home."); WallpaperStep(wallpaper) }
                         Step.Permissions -> { Head(Mdi.shieldCheck, vita.play.brush, "A couple of permissions", "Both optional. Here's what they unlock."); PermissionsStep() }
                         Step.Welcome -> {}
                     }
@@ -210,6 +215,7 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
         val label = when {
             step == Step.Welcome -> "Get started"
             step == Step.Permissions && !permissionsGranted.any -> "Not now"
+            step == Step.Wallpaper && !wallpaper.matched -> "Not now"
             else -> "Continue"
         }
         val buttonIn = remember { Animatable(0f) }
@@ -580,7 +586,30 @@ private fun FeelStep(settings: LauncherSettings) {
     }
 }
 
-// ── 5 · Permissions ─────────────────────────────────────────────────────────────────────────────
+// ── 5 · Wallpaper ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Your own wallpaper shows for a moment between an app and Home. Matching it to All's gradient
+ * (HomeWallpaper) makes that moment seamless. The lock screen keeps its wallpaper.
+ */
+@Composable
+private fun WallpaperStep(wallpaper: WallpaperMatch) {
+    val vita = Phone2.vita
+    val type = Phone2.type.vita
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.s14), verticalArrangement = Arrangement.spacedBy(Spacing.s12)) {
+        PermissionCard(
+            Mdi.image, vita.badge.brush, "Home wallpaper",
+            "Your wallpaper flashes as you close an app. Use Home's colours instead.",
+            wallpaper.matched, action = if (wallpaper.busy) "Matching…" else "Match", onAllow = wallpaper.match,
+        )
+        Row(Modifier.padding(start = Spacing.s20, top = Spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
+            Glyph(Mdi.lock, vita.mute, Size.iconSmall - Spacing.s2)
+            BasicText("Your lock screen stays as it is.", style = type.body.copy(color = vita.mute))
+        }
+    }
+}
+
+// ── 6 · Permissions ─────────────────────────────────────────────────────────────────────────────
 
 private class Permissions(val home: Boolean, val notifications: Boolean) {
     val any get() = home || notifications
@@ -627,7 +656,7 @@ private fun PermissionsStep() {
 }
 
 @Composable
-private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: String, granted: Boolean, onAllow: () -> Unit) {
+private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: String, granted: Boolean, action: String = "Allow", onAllow: () -> Unit) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     val motion = Phone2.motion
@@ -670,7 +699,7 @@ private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: 
                         .clickable(onClick = onAllow)
                         .padding(horizontal = Spacing.s14),
                     contentAlignment = Alignment.Center,
-                ) { BasicText("Allow", style = type.label.copy(color = vita.rim)) }
+                ) { BasicText(action, style = type.label.copy(color = vita.rim)) }
             }
         }
     }

@@ -14,6 +14,7 @@ which token). Screens are 393 × 852 dp.
 | 2 | **Setup · Spaces**: which spaces get a page (Talk, Listen, Go, Work, Play) | Continue |
 | 3 | **Setup · Tap**: what a tap on a bubble does (Shortcuts or App) | Continue |
 | 4 | **Setup · Feel**: Moving wallpaper, Haptics, Badges | Continue |
+| 4b | **Setup · Wallpaper**: match the home-screen wallpaper to Home | Continue (or Not now) |
 | 5 | **Permissions**: default home app, notification access | Continue (or Not now) |
 | 6 | **First arrival**: bubbles drop in, categories pop in | Plays once, on its own |
 | 7 | **Tutorial**: swipe up for more apps, then swipe sideways between spaces | Doing each gesture |
@@ -71,6 +72,22 @@ the same launcher as before onboarding existed.
 - Each row previews itself: turning the wallpaper off freezes the waves behind the card; picking
   a haptic level plays that level's `Tick`; turning badges off pops the badge off a sample bubble
   in the row.
+
+## 4b · Setup · Wallpaper
+
+- "Match your wallpaper" / "So leaving an app fades straight into Home." The wallpaper behind
+  blends back to All's own `vita/wallpaper`, which is what's on offer.
+- Your system home-screen wallpaper shows for a moment as you close an app, before Home draws over
+  it. One card, built like a permission card: a `vita/badge` sphere with `mdi:image`, **Home
+  wallpaper**, "Your wallpaper flashes as you close an app. Use Home's colours instead.", and a
+  **Match** button that turns into the green check once set. Under it, "Your lock screen stays as
+  it is." with a lock glyph.
+- Match sets the home-screen wallpaper only (`WallpaperManager.FLAG_SYSTEM`) to All's gradient,
+  top to bottom, at the screen's size. The id the system returns is kept, so "matched" goes away
+  if you change the wallpaper later. Settings › Look and feel › Match wallpaper does the same.
+- Setting the wallpaper can restart the activity (the system's colours change), so the current
+  step survives a restart.
+- **Continue** reads "Not now" until it's matched.
 
 ## 5 · Permissions
 

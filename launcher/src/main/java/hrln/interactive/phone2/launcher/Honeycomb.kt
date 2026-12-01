@@ -33,6 +33,7 @@ import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.Bubble
 import hrln.interactive.phone2.designsystem.components.PageDots
 import hrln.interactive.phone2.designsystem.components.SphereFace
+import hrln.interactive.phone2.designsystem.components.edgeBlur
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -53,7 +54,8 @@ private fun appsFor(rows: Int) = (0 until rows).sumOf { if (it % 2 == 0) 3 else 
 
 /**
  * Vertically paged honeycomb (home.md › Bubbles): 84 bubbles, rows of 3 (centre ± 114) and 2
- * (centre ± 57), 100 apart, starting [top] below the category bar. As many rows as fit above
+ * (centre ± 57), 100 apart, starting [top] below the top of the page (which runs under the
+ * category bar). As many rows as fit above
  * [bottom] make a page; pages snap on the firm spring and the dots on the right follow.
  */
 @Composable
@@ -62,6 +64,7 @@ fun HoneycombPager(
     host: BubbleHost,
     top: Dp,
     bottom: Dp,
+    header: Dp,
     modifier: Modifier = Modifier,
 ) {
     val arrival = LocalArrival.current
@@ -95,7 +98,9 @@ fun HoneycombPager(
             state = pager,
             beyondViewportPageCount = 1,
             flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = motion.spring.firm.spec()),
-            modifier = Modifier.fillMaxSize(),
+            // Bubbles moving up past the first row soften into a blur under whatever is above
+            // the grid (the category bar, Unread's summary, Listen's strip) instead of being cut off
+            modifier = Modifier.fillMaxSize().edgeBlur(top - Spacing.s8),
             key = { it },
         ) { page ->
             // Only the first page drops in on the first arrival; the others are off screen
@@ -122,6 +127,8 @@ fun HoneycombPager(
             position = pager.currentPage + pager.currentPageOffsetFraction,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
+                // Centred on the page below the category bar
+                .padding(top = header)
                 .padding(end = Spacing.s6 + Size.rimThin)
                 .graphicsLayer {
                     // First arrival: the dots grow in down the edge last
