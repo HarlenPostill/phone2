@@ -28,6 +28,8 @@ class LauncherSettings private constructor(private val prefs: SharedPreferences)
     var pullToSearch by pref(true, "pullToSearch")
     var searchMode by pref(SearchMode.Auto, "searchMode") { SearchMode.valueOf(it) }
     var movingWallpaper by pref(true, "movingWallpaper")
+    /** Tilt shine: the bubbles' reflection follows the phone's tilt (motion sensors, no permission). */
+    var tiltShine by pref(true, "tiltShine")
     var haptics by pref(HapticLevel.Subtle, "haptics") { HapticLevel.valueOf(it) }
     var badges by pref(true, "badges")
 

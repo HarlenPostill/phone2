@@ -51,6 +51,8 @@ page of `phone2.fig`, with its parts on the **Components · Settings** board.
 | Search | Starts in | Auto · Web · Ask | The mode search opens in |
 | Look and feel | Moving wallpaper | Toggle | Off: the waves hold still (they still follow swipes) |
 | Look and feel | Haptics | Off · Subtle · Full | motion.md › Haptics. Full uses firmer clicks for ticks and focus |
+| Look and feel | Tilt shine | Toggle, on | Bubbles and spheres catch the light as you tilt the phone (motion.md › Tilt shine). Off: the still gloss |
+| Look and feel | Motion sensor | "No permission needed ✓" / "Not on this phone" | Status only. Android asks no permission for motion sensors; they're read only while Home or Settings is on screen. Without a sensor, Tilt shine is off and can't be turned on |
 | Look and feel | Badges | Toggle | Off: no counts on bubbles |
 | Look and feel | Match wallpaper | Match / Matched ✓ | Sets the system home-screen wallpaper to All's gradient (onboarding.md › Setup · Wallpaper). "Matched" while it's still the one phone2 set |
 | About | Default home app | › phone2 / Change | Opens the system's home app picker |

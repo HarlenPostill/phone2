@@ -19,6 +19,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.LocalHapticLevel
+import hrln.interactive.phone2.designsystem.LocalTilt
+import hrln.interactive.phone2.designsystem.rememberTilt
 import hrln.interactive.phone2.designsystem.Phone2Theme
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The Vita home is light only
             Phone2Theme(dark = false) {
-                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) {
+                CompositionLocalProvider(LocalHapticLevel provides settings.haptics, LocalTilt provides rememberTilt(settings.tiltShine)) {
                     // Onboarding sits over Home until it's done (design/specs/onboarding.md); then it
                     // falls away and the first arrival plays underneath
                     val onboarding = !settings.onboardingDone

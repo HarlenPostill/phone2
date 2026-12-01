@@ -44,6 +44,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import hrln.interactive.phone2.designsystem.HapticLevel
 import hrln.interactive.phone2.designsystem.LocalHapticLevel
+import hrln.interactive.phone2.designsystem.LocalTilt
+import hrln.interactive.phone2.designsystem.hasTiltSensor
+import hrln.interactive.phone2.designsystem.rememberTilt
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.Phone2Theme
 import hrln.interactive.phone2.designsystem.Size
@@ -106,7 +109,7 @@ class SettingsActivity : ComponentActivity() {
         val repo = AppRepository(this)
         setContent {
             Phone2Theme(dark = false) {
-                CompositionLocalProvider(LocalHapticLevel provides settings.haptics) {
+                CompositionLocalProvider(LocalHapticLevel provides settings.haptics, LocalTilt provides rememberTilt(settings.tiltShine)) {
                     SettingsScreen(settings, repo, requested.value, onRequestHandled = { requested.value = null }, onDone = ::finish)
                 }
             }
@@ -229,6 +232,7 @@ private fun LazyListScope.root(settings: LauncherSettings, apps: List<Launchable
             SettingsRow("Haptics", divider = true) {
                 Segmented(HapticLevel.entries, settings.haptics, { settings.haptics = it }, { it.label })
             }
+            TiltRows(settings)
             SettingsRow("Badges", divider = true) {
                 Toggle(settings.badges, { settings.badges = it })
             }
@@ -236,6 +240,30 @@ private fun LazyListScope.root(settings: LauncherSettings, apps: List<Launchable
         }
     }
     item { AboutGroup() }
+}
+
+/**
+ * Look and feel › Tilt shine, and what it runs on. Motion sensors need no Android permission, so
+ * there's nothing to grant: the second row says whether this phone has one, and that it's read
+ * only while Home is on screen.
+ */
+@Composable
+private fun TiltRows(settings: LauncherSettings) {
+    val vita = Phone2.vita
+    val type = Phone2.type.vita
+    val context = LocalContext.current
+    val sensor = remember { hasTiltSensor(context) }
+    SettingsRow("Tilt shine", divider = true) {
+        Toggle(settings.tiltShine && sensor, { if (sensor) settings.tiltShine = it })
+    }
+    SettingsRow("Motion sensor", divider = true) {
+        if (sensor) {
+            BasicText("No permission needed", style = type.body.copy(color = vita.mute))
+            Glyph(Mdi.checkBold, vita.mute, Size.iconSmall)
+        } else {
+            BasicText("Not on this phone", style = type.body.copy(color = vita.mute))
+        }
+    }
 }
 
 /** Look and feel › Match wallpaper: the system home wallpaper in All's colours (HomeWallpaper). */

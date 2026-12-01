@@ -68,3 +68,22 @@ Home, the sheet dropping) are silent.
 | `Confirm` | `CONFIRM` | Mark all read |
 
 Opening an app or a shortcut has no haptic of its own: the launch animation is the feedback.
+
+## Tilt shine
+
+The bubbles read as glossy balls under a fixed overhead light, like the PS Vita's home bubbles
+(`Tilt.kt`, `components/TiltShine.kt`). On by default; Settings › Look and feel and onboarding's Feel
+step turn it off.
+
+- **Sensor**: gravity (the accelerometer where there's no gravity sensor), at game rate, only while
+  the screen is resumed. No Android permission is involved. Smoothed over 80 ms; the neutral hold
+  follows you over ~3.5 s, so any comfortable angle reads as level and only the tilt you add moves
+  the shine. About 20° (0.34 g along the screen) is full tilt.
+- **Reflection**: the crescent gloss and a crisp specular spot (a `vita/rim` core in a soft halo)
+  slide `size/tiltGloss` (0.16 of the diameter) towards the side that tips up; the spot moves 1.6 ×
+  as far. The far side darkens with a soft `vita/light/core` ring centred on the lit side.
+- **Face**: rolls `size/tiltRoll` (0.04) the other way under the glass and turns up to
+  `size/tiltTurn` (8°) in 3D, over-scaled by 2 × the roll so the rim never shows behind it.
+- Small spheres (28–52) get the spot and the shading; the face roll applies to every sphere.
+- Every read happens while drawing, so tilting redraws the spheres without recomposing them.
+

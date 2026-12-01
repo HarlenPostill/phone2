@@ -86,6 +86,7 @@ import hrln.interactive.phone2.designsystem.GradientPair
 import hrln.interactive.phone2.designsystem.Haptic
 import hrln.interactive.phone2.designsystem.HapticLevel
 import hrln.interactive.phone2.designsystem.Phone2
+import hrln.interactive.phone2.designsystem.hasTiltSensor
 import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.Badge
@@ -180,7 +181,7 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
                     when (s) {
                         Step.Spaces -> { Head(Mdi.shape, vita.badge.brush, "Pick your spaces", "Each one gets its own page on Home."); SpacesStep(settings) }
                         Step.Tap -> { Head(Mdi.gestureTap, vita.success.brush, "What should a tap do?", "You can change it later in Settings."); TapStep(settings) }
-                        Step.Feel -> { Head(Mdi.creation, vita.orb.brush, "Make it feel right", "Try them: they change as you go."); FeelStep(settings) }
+                        Step.Feel -> { Head(Mdi.creation, vita.orb.brush, "Make it feel right", "Try them, and tilt your phone."); FeelStep(settings) }
                         Step.Wallpaper -> { Head(Mdi.imageFilterHdr, vita.routeOn.brush, "Match your wallpaper", "So leaving an app fades straight into Home."); WallpaperStep(wallpaper) }
                         Step.Permissions -> { Head(Mdi.shieldCheck, vita.play.brush, "A couple of permissions", "Both optional. Here's what they unlock."); PermissionsStep() }
                         Step.Welcome -> {}
@@ -558,6 +559,8 @@ private fun FeelStep(settings: LauncherSettings) {
     val haptics = rememberHaptics()
     val first = remember { booleanArrayOf(true) }
     LaunchedEffect(settings.haptics) { if (first[0]) first[0] = false else haptics.perform(Haptic.Tick) }
+    val context = LocalContext.current
+    val tiltSensor = remember { hasTiltSensor(context) }
 
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s20), verticalAlignment = Alignment.CenterVertically) {
         listOf(Triple(Mdi.chat, vita.success, 4), Triple(Mdi.musicNote, vita.play, 0), Triple(Mdi.camera, vita.badge, 2)).forEach { (icon, pair, n) ->
@@ -579,6 +582,12 @@ private fun FeelStep(settings: LauncherSettings) {
         }
         SettingsRow("Haptics", divider = true, leading = { GlyphSphere(Mdi.vibrate) }) {
             Segmented(HapticLevel.entries, settings.haptics, { settings.haptics = it }, { it.label })
+        }
+        // Tilt shine: the sample spheres above catch the light as you tilt. No permission to ask for
+        if (tiltSensor) {
+            SettingsRow("Tilt shine", divider = true, leading = { GlyphSphere(Mdi.rotate3dVariant) }) {
+                Toggle(settings.tiltShine, { settings.tiltShine = it })
+            }
         }
         SettingsRow("Badges", divider = true, leading = { GlyphSphere(Mdi.numeric4Circle) }) {
             Toggle(settings.badges, { settings.badges = it })
