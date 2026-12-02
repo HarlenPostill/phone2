@@ -9,6 +9,7 @@ import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideOutVertically
@@ -16,6 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.LocalHapticLevel
@@ -45,16 +50,25 @@ class MainActivity : ComponentActivity() {
                     // falls away and the first arrival plays underneath
                     val onboarding = !settings.onboardingDone
                     SideEffect { state.onboardingOpen = onboarding }
+                    // While onboarding fully covers Home, Home isn't composed: drawing its wallpaper,
+                    // bubbles and tilt underneath made every tap in onboarding lag. It comes back on
+                    // the last step, so its apps are loaded and the arrival is ready before the reveal.
+                    var covered by remember { mutableStateOf(onboarding) }
+                    var lastStep by remember { mutableStateOf(false) }
                     Box(Modifier.fillMaxSize()) {
-                        HomeScreen(state)
+                        if (!covered || lastStep) HomeScreen(state)
                         val motion = Phone2.motion
                         AnimatedVisibility(
                             visible = onboarding,
                             enter = fadeIn(motion.tween(motion.duration.medium)),
                             exit = slideOutVertically(motion.spring.firm.spec()) { it } + fadeOut(motion.tween(motion.duration.medium)),
                         ) {
-                            OnboardingScreen(settings) { settings.onboardingDone = true }
+                            val shown = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
+                            SideEffect { covered = shown }
+                            OnboardingScreen(settings, onLastStep = { lastStep = it }) { settings.onboardingDone = true }
                         }
+                        // Gone: nothing covers Home
+                        if (!onboarding) SideEffect { covered = false }
                     }
                 }
             }

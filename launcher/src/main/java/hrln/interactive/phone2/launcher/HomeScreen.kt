@@ -137,8 +137,10 @@ fun HomeScreen(state: HomeState) {
         }
         settings.firstArrivalPlayed = true
     }
-    // ── Tutorial (onboarding.md › Tutorial): swipe up, then sideways, then "You're all set"
+    // ── Tutorial (onboarding.md › Tutorial): swipe up, sideways, pull down to search (when pull
+    // to search is on), then "You're all set"
     var tutorialStep by remember { mutableStateOf(0) }
+    fun swipedSideways() { if (tutorialStep == 1) tutorialStep = if (settings.pullToSearch) 2 else 3 }
     val tutorial = !arriving && !settings.tutorialDone && !state.onboardingOpen && apps.isNotEmpty()
     LaunchedEffect(settings.tutorialDone) { if (!settings.tutorialDone) tutorialStep = 0 }
 
@@ -177,7 +179,7 @@ fun HomeScreen(state: HomeState) {
             if (quiet) return@collect
             if (ticked[0] != null && c != ticked[0]) {
                 haptics.perform(Haptic.Tick)
-                if (tutorialStep == 1) tutorialStep = 2
+                swipedSideways()
             }
             ticked[0] = c
         }
@@ -267,6 +269,7 @@ fun HomeScreen(state: HomeState) {
         if (!pastThreshold) haptics.perform(Haptic.Threshold) // a fast fling opens it short of 88
         pastThreshold = false
         searchOpen = true
+        if (tutorialStep == 2) tutorialStep = 3
         scope.launch {
             opened.snapTo((pullPx / thresholdPx).coerceIn(0f, 1f))
             pullPx = 0f
@@ -455,7 +458,7 @@ fun HomeScreen(state: HomeState) {
                     onSelect = { i ->
                         if (pageFor(i) != pager.currentPage) {
                             haptics.perform(Haptic.Tick)
-                            if (tutorialStep == 1) tutorialStep = 2
+                            swipedSideways()
                         }
                         scope.launch { glideTo(pageFor(i)) }
                     },
@@ -463,16 +466,6 @@ fun HomeScreen(state: HomeState) {
                     entrance = if (arriving) { i -> pop(arrival.clock.value - ArrivalTiming.CHIPS - i * ArrivalTiming.CHIP) } else null,
                 )
             }
-        }
-
-        if (tutorial) {
-            TutorialOverlay(
-                step = tutorialStep,
-                barTop = statusTop + Spacing.s6,
-                navBottom = navBottom,
-                onSkip = { settings.tutorialDone = true },
-                onToastDone = { settings.tutorialDone = true },
-            )
         }
 
         space?.let { s ->
@@ -517,6 +510,17 @@ fun HomeScreen(state: HomeState) {
             onClose = ::closeSearch,
             onLaunch = { app -> closeSearch(); open(app, null) },
         )
+
+        // Over everything, search included: the last step opens search and its toast shows over it
+        if (tutorial) {
+            TutorialOverlay(
+                step = tutorialStep,
+                barTop = statusTop + Spacing.s6,
+                navBottom = navBottom,
+                onSkip = { settings.tutorialDone = true },
+                onToastDone = { settings.tutorialDone = true },
+            )
+        }
     }
 }
 

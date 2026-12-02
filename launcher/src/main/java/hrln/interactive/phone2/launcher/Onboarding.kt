@@ -31,7 +31,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -39,10 +38,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -119,7 +120,7 @@ private enum class Step { Welcome, Spaces, Tap, Feel, Wallpaper, Permissions }
 private val SETUP = Step.entries.drop(1)
 
 @Composable
-fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
+fun OnboardingScreen(settings: LauncherSettings, onLastStep: (Boolean) -> Unit = {}, onDone: () -> Unit) {
     val vita = Phone2.vita
     val motion = Phone2.motion
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -128,6 +129,7 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
     var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Step.Welcome) }
     BackHandler(enabled = step != Step.Welcome) { step = Step.entries[step.ordinal - 1] }
     val wallpaper = rememberWallpaperMatch(settings)
+    LaunchedEffect(step) { onLastStep(step == Step.Permissions) }
 
     // The wallpaper moves forward with you: each step blends round the categories' colours and
     // slides the waves on. On the welcome they sweep in fast and slow to the ambient drift.
@@ -151,8 +153,9 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            // Home is underneath: nothing gets through to it
-            .pointerInput(Unit) { awaitEachGesture { while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.all { !it.pressed }) break } } },
+            // Home is underneath: as the topmost thing hit, this keeps touches off it. It mustn't
+            // consume them: a consumed move cancels the taps on the buttons and chips above it
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
         VitaWallpaper(colors = { GradientPair(start, end) }, scroll = { scroll.value }, moving = settings.movingWallpaper, modifier = Modifier.fillMaxSize())
 
@@ -179,11 +182,11 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     when (s) {
-                        Step.Spaces -> { Head(Mdi.shape, vita.badge.brush, "Pick your spaces", "Each one gets its own page on Home."); SpacesStep(settings) }
-                        Step.Tap -> { Head(Mdi.gestureTap, vita.success.brush, "What should a tap do?", "You can change it later in Settings."); TapStep(settings) }
-                        Step.Feel -> { Head(Mdi.creation, vita.orb.brush, "Make it feel right", "Try them, and tilt your phone."); FeelStep(settings) }
-                        Step.Wallpaper -> { Head(Mdi.imageFilterHdr, vita.routeOn.brush, "Match your wallpaper", "So leaving an app fades straight into Home."); WallpaperStep(wallpaper) }
-                        Step.Permissions -> { Head(Mdi.shieldCheck, vita.play.brush, "A couple of permissions", "Both optional. Here's what they unlock."); PermissionsStep() }
+                        Step.Spaces -> { Head(Mdi.shape, vita.badge.brush, "Pick your spaces"); SpacesStep(settings) }
+                        Step.Tap -> { Head(Mdi.gestureTap, vita.success.brush, "How do you want apps to open?", "You can change it later in Settings."); TapStep(settings) }
+                        Step.Feel -> { Head(Mdi.tuneVariant, vita.orb.brush, "Make it feel right", "Try them, and tilt your phone."); FeelStep(settings) }
+                        Step.Wallpaper -> { Head(Mdi.imageFilterHdr, vita.routeOn.brush, "Match your wallpaper"); WallpaperStep(wallpaper) }
+                        Step.Permissions -> { Head(Mdi.shieldCheck, vita.play.brush, "A couple of permissions"); PermissionsStep() }
                         Step.Welcome -> {}
                     }
                 }
@@ -211,11 +214,10 @@ fun OnboardingScreen(settings: LauncherSettings, onDone: () -> Unit) {
             }
         }
 
-        // The one button: Get started, then Continue
-        val permissionsGranted = rememberPermissions()
+        // The one button: Get started, then Continue, then Jump in on the last page
         val label = when {
             step == Step.Welcome -> "Get started"
-            step == Step.Permissions && !permissionsGranted.any -> "Not now"
+            step == Step.Permissions -> "Jump in"
             step == Step.Wallpaper && !wallpaper.matched -> "Not now"
             else -> "Continue"
         }
@@ -339,16 +341,18 @@ private val GHOSTS = listOf(Ghost(0.15f, 0.07f, 0f), Ghost(0.8f, 0.055f, 0.3f), 
 
 // ── Shared parts ────────────────────────────────────────────────────────────────────────────────
 
-/** The step's glyph sphere, title and one line under it. */
+/** The step's glyph sphere, title and, on some steps, one line under it. */
 @Composable
-private fun Head(icon: ImageVector, brush: Brush, title: String, line: String) {
+private fun Head(icon: ImageVector, brush: Brush, title: String, line: String? = null) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     Sphere(SphereFace.Glyph(icon, brush), Size.sphereLarge)
     Spacer(Modifier.height(Spacing.s14))
-    BasicText(title, style = type.title.copy(color = vita.ink))
-    Spacer(Modifier.height(Spacing.s6))
-    BasicText(line, style = type.item.copy(color = vita.mute))
+    BasicText(title, style = type.title.copy(color = vita.ink, textAlign = TextAlign.Center), modifier = Modifier.padding(horizontal = Spacing.s24))
+    if (line != null) {
+        Spacer(Modifier.height(Spacing.s6))
+        BasicText(line, style = type.item.copy(color = vita.mute))
+    }
     Spacer(Modifier.height(Spacing.s32))
 }
 
@@ -399,8 +403,6 @@ private fun BigButton(label: String, onClick: () -> Unit, modifier: Modifier = M
 
 @Composable
 private fun SpacesStep(settings: LauncherSettings) {
-    val vita = Phone2.vita
-    val type = Phone2.type.vita
     // The real category bar, live: a space turned off folds out of it
     CategoryBar(
         items = Category.pages.map { CategoryItem(it.label, it.icon, visible = !(it is Category.OfSpace && it.space in settings.hiddenSpaces)) },
@@ -416,11 +418,6 @@ private fun SpacesStep(settings: LauncherSettings) {
                     SpaceChip(s, on) { settings.setSpaceShown(s, !on) }
                 }
             }
-        }
-        Spacer(Modifier.height(Spacing.s4))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
-            Glyph(Mdi.lock, vita.mute, Size.iconSmall - Spacing.s2)
-            BasicText("All and Unread are always there", style = type.body.copy(color = vita.mute))
         }
     }
 }
@@ -459,9 +456,10 @@ private fun SpaceChip(space: Space, on: Boolean, onClick: () -> Unit) {
 private fun TapStep(settings: LauncherSettings) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.s14), horizontalArrangement = Arrangement.spacedBy(Spacing.s20)) {
-        TapCard("Shortcuts", "Jump straight to a part", settings.tapOpens == TapOpens.Shortcuts, Modifier.weight(1f), { settings.tapOpens = TapOpens.Shortcuts }) { OrbitIllustration(it) }
-        TapCard("App", "Open it right away", settings.tapOpens == TapOpens.App, Modifier.weight(1f), { settings.tapOpens = TapOpens.App }) { LaunchIllustration(it) }
+    // Both cards take the taller one's height
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = Spacing.s14), horizontalArrangement = Arrangement.spacedBy(Spacing.s20)) {
+        TapCard("Shortcuts", "See quick actions", settings.tapOpens == TapOpens.Shortcuts, Modifier.weight(1f).fillMaxHeight(), { settings.tapOpens = TapOpens.Shortcuts }) { OrbitIllustration(it) }
+        TapCard("App", "Open it right away", settings.tapOpens == TapOpens.App, Modifier.weight(1f).fillMaxHeight(), { settings.tapOpens = TapOpens.App }) { LaunchIllustration(it) }
     }
     Spacer(Modifier.height(Spacing.s24))
     BasicText("Long-press always shows App actions.", style = type.body.copy(color = vita.mute))
@@ -473,14 +471,17 @@ private fun TapCard(title: String, line: String, selected: Boolean, modifier: Mo
     val type = Phone2.type.vita
     val motion = Phone2.motion
     val ring by animateFloatAsState(if (selected) 1f else 0f, motion.spring.bouncy.spec(), label = "card ring")
+    // Chosen, the glossy route fill fades over the glass and the words turn white on it
+    val fill by animateFloatAsState(if (selected) 1f else 0f, motion.tween(motion.duration.short), label = "card fill")
     val shape = RoundedCornerShape(Size.cardRadius)
     Box(modifier) {
         Column(
             Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .glass(shape, vita.glass.brush, vita, dropY = Spacing.s2 + Size.rimThin, dropBlur = Spacing.s10)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha }
                 .dropShadow(shape, Shadow(radius = Spacing.s16, color = vita.shadow.focus.copy(alpha = vita.shadow.focus.alpha * ring)))
+                .background(Brush.verticalGradient(listOf(vita.routeOn.start.copy(alpha = fill), vita.routeOn.end.copy(alpha = fill))), shape)
                 .border(Size.focusRing, vita.accent.copy(alpha = ring), shape)
                 .clip(shape)
                 .clickable(remember { MutableInteractionSource() }, null, role = Role.RadioButton, onClick = onClick)
@@ -489,16 +490,16 @@ private fun TapCard(title: String, line: String, selected: Boolean, modifier: Mo
         ) {
             Box(Modifier.size(Size.sphereHero + Spacing.s32), contentAlignment = Alignment.Center) { illustration(selected) }
             Spacer(Modifier.height(Spacing.s12))
-            BasicText(title, style = type.hit.copy(color = vita.ink))
+            BasicText(title, style = type.hit.copy(color = lerp(vita.ink, vita.rim, fill)))
             Spacer(Modifier.height(Spacing.s4))
-            BasicText(line, style = type.body.copy(color = vita.mute, textAlign = TextAlign.Center))
+            BasicText(line, style = type.body.copy(color = lerp(vita.mute, vita.rim.copy(alpha = 0.85f), fill), textAlign = TextAlign.Center))
         }
         AnimatedVisibility(
             selected,
             modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.s10),
             enter = scaleIn(motion.spring.bouncy.spec()) + fadeIn(motion.tween(motion.duration.short)),
             exit = scaleOut(motion.tween(motion.duration.short)) + fadeOut(motion.tween(motion.duration.short)),
-        ) { Sphere(SphereFace.Glyph(Mdi.checkBold, vita.routeOn.brush), Size.icon + Spacing.s6) }
+        ) { Sphere(SphereFace.Glyph(Mdi.checkBold, vita.success.brush), Size.icon + Spacing.s6) }
     }
 }
 
@@ -586,12 +587,30 @@ private fun FeelStep(settings: LauncherSettings) {
         // Tilt shine: the sample spheres above catch the light as you tilt. No permission to ask for
         if (tiltSensor) {
             SettingsRow("Tilt shine", divider = true, leading = { GlyphSphere(Mdi.rotate3dVariant) }) {
+                BatteryPill()
                 Toggle(settings.tiltShine, { settings.tiltShine = it })
             }
         }
         SettingsRow("Badges", divider = true, leading = { GlyphSphere(Mdi.numeric4Circle) }) {
             Toggle(settings.badges, { settings.badges = it })
         }
+    }
+}
+
+/** An inline warning that a setting costs battery (it keeps a sensor running). */
+@Composable
+private fun BatteryPill() {
+    val vita = Phone2.vita
+    val ink = vita.play.end
+    Row(
+        Modifier
+            .background(vita.play.start.copy(alpha = 0.16f), CircleShape)
+            .padding(start = Spacing.s4, end = Spacing.s8, top = Spacing.s2, bottom = Spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+    ) {
+        Glyph(Mdi.batteryAlertVariantOutline, ink, Size.iconSmall - Spacing.s2)
+        BasicText("Battery", style = Phone2.type.vita.hint.copy(color = ink))
     }
 }
 
@@ -608,7 +627,7 @@ private fun WallpaperStep(wallpaper: WallpaperMatch) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.s14), verticalArrangement = Arrangement.spacedBy(Spacing.s12)) {
         PermissionCard(
             Mdi.image, vita.badge.brush, "Home wallpaper",
-            "Your wallpaper flashes as you close an app. Use Home's colours instead.",
+            "Use Home's colours in place of your wallpaper for a smoother close from any app.",
             wallpaper.matched, action = if (wallpaper.busy) "Matching…" else "Match", onAllow = wallpaper.match,
         )
         Row(Modifier.padding(start = Spacing.s20, top = Spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
@@ -620,9 +639,7 @@ private fun WallpaperStep(wallpaper: WallpaperMatch) {
 
 // ── 6 · Permissions ─────────────────────────────────────────────────────────────────────────────
 
-private class Permissions(val home: Boolean, val notifications: Boolean) {
-    val any get() = home || notifications
-}
+private class Permissions(val home: Boolean, val notifications: Boolean)
 
 /** Whether phone2 is the home app and has notification access, re-checked on every resume. */
 @Composable
@@ -647,25 +664,25 @@ private fun PermissionsStep() {
     val granted = rememberPermissions()
     val roleRequest = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.s14), verticalArrangement = Arrangement.spacedBy(Spacing.s12)) {
-        PermissionCard(Mdi.home, vita.badge.brush, "Default home app", "So Home opens phone2, and apps share their shortcuts.", granted.home) {
+        PermissionCard(Mdi.home, vita.badge.brush, "Default home app", null, granted.home) {
             val roles = context.getSystemService(RoleManager::class.java)
             if (roles.isRoleAvailable(RoleManager.ROLE_HOME)) roleRequest.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
             else context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         }
-        PermissionCard(Mdi.bellBadge, vita.orb.brush, "Notification access", "For badges and the Unread page.", granted.notifications) {
+        PermissionCard(Mdi.bellBadge, vita.orb.brush, "Notification access", null, granted.notifications) {
             val component = ComponentName(context, Phone2NotificationListener::class.java).flattenToString()
             val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
             runCatching { context.startActivity(detail) }.onFailure { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         Row(Modifier.padding(start = Spacing.s20, top = Spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s6)) {
-            Glyph(Mdi.lock, vita.mute, Size.iconSmall - Spacing.s2)
-            BasicText("Nothing leaves your phone.", style = type.body.copy(color = vita.mute))
+            Glyph(Mdi.toggleSwitchOutline, vita.mute, Size.iconSmall - Spacing.s2)
+            BasicText("Both are optional.", style = type.body.copy(color = vita.mute))
         }
     }
 }
 
 @Composable
-private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: String, granted: Boolean, action: String = "Allow", onAllow: () -> Unit) {
+private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: String?, granted: Boolean, action: String = "Allow", onAllow: () -> Unit) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     val motion = Phone2.motion
@@ -690,7 +707,7 @@ private fun PermissionCard(icon: ImageVector, brush: Brush, title: String, why: 
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             BasicText(title, style = type.label.copy(color = vita.ink))
-            BasicText(why, style = type.body.copy(color = vita.mute))
+            if (why != null) BasicText(why, style = type.body.copy(color = vita.mute))
         }
         AnimatedContent(
             granted,
