@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- phone2's icon: app bubbles rising off the wave, inside the 66dp safe zone of the 108 canvas -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M48,46 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="59.4" android:centerY="40.6" android:gradientRadius="22.5">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.55" android:color="#FFE8EEFF" />
+                <item android:offset="1" android:color="#FF9DB8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M35,63 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="41.84" android:centerY="59.76" android:gradientRadius="13.5">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.55" android:color="#FFE8EEFF" />
+                <item android:offset="1" android:color="#FF9DB8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M32.5,75 a4.5,4.5 0 1,0 9.0,0 a4.5,4.5 0 1,0 -9.0,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="35.92" android:centerY="73.38" android:gradientRadius="6.75">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.55" android:color="#FFE8EEFF" />
+                <item android:offset="1" android:color="#FF9DB8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:rotation="-30" android:pivotX="58" android:pivotY="39">
+        <path android:fillColor="#E6FFFFFF" android:pathData="M53,39 a5,3 0 1,0 10,0 a5,3 0 1,0 -10,0 Z" />
+    </group>
+    <group android:rotation="-30" android:pivotX="41" android:pivotY="59">
+        <path android:fillColor="#E6FFFFFF" android:pathData="M38,59 a3,1.8 0 1,0 6,0 a3,1.8 0 1,0 -6,0 Z" />
+    </group>
+</vector>
