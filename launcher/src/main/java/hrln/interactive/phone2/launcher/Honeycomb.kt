@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
@@ -47,6 +49,14 @@ class BubbleHost(
     val orbitKey: () -> String? = { null },
     /** A vertical page changed under the finger (the tutorial's swipe up). */
     val onVerticalPage: () -> Unit = {},
+    /** Every bubble's scale: a pinch into the pool table shrinks them in place to ball size (pool.md). */
+    val shrink: () -> Float = { 1f },
+    /** How far a bubble at this home centre (root px) is pulled towards the pool rack. */
+    val pull: (home: Offset) -> Offset = { Offset.Zero },
+    /** The page dots' alpha: they fade as the table comes in. */
+    val chrome: () -> Float = { 1f },
+    /** Each bubble slot reports where it is (null once it's gone), so the pool table can find what's on screen. */
+    val onPlaced: (slot: Any, app: LaunchableApp, at: LayoutCoordinates?) -> Unit = { _, _, _ -> },
 )
 
 /** Rows alternate 3 and 2 bubbles. */
@@ -133,7 +143,7 @@ fun HoneycombPager(
                 .graphicsLayer {
                     // First arrival: the dots grow in down the edge last
                     val k = if (arrival == null) 1f else ((arrival.clock.value - ArrivalTiming.DOTS) / ArrivalTiming.FALL).coerceIn(0f, 1f)
-                    alpha = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 0f)
+                    alpha = k * host.chrome(); scaleY = k; transformOrigin = TransformOrigin(0.5f, 0f)
                 },
             searchHint = true,
         )
@@ -143,6 +153,10 @@ fun HoneycombPager(
 @Composable
 private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, arrival: Arrival?, drop: Float, modifier: Modifier) {
     val bounds = remember { Rect() }
+    val slot = remember { Any() }
+    // The bubble's home centre in root px, before the pool pinch moves it
+    val home = remember { floatArrayOf(Float.NaN, Float.NaN) }
+    DisposableEffect(slot, app) { onDispose { host.onPlaced(slot, app, null) } }
     val inOrbit = host.orbitKey() == app.key
     val vita = Phone2.vita
     val density = LocalDensity.current
@@ -165,8 +179,20 @@ private fun BubbleSlot(app: LaunchableApp, host: BubbleHost, arrival: Arrival?, 
                 val oh = Spacing.s10.toPx()
                 drawOval(shade, Offset((size.width - ow) / 2, size.height - oh * 0.6f), androidx.compose.ui.geometry.Size(ow, oh), alpha = 0.14f * p * fade)
             }
+            .onGloballyPositioned {
+                val c = it.localToRoot(Offset(it.size.width / 2f, it.size.height / 2f))
+                home[0] = c.x; home[1] = c.y
+                host.onPlaced(slot, app, it)
+            }
             .graphicsLayer {
                 alpha = if (inOrbit) 0f else 1f
+                scaleX = host.shrink()
+                scaleY = scaleX
+                if (!home[0].isNaN()) {
+                    val o = host.pull(Offset(home[0], home[1]))
+                    translationX = o.x
+                    translationY = o.y
+                }
                 val a = arrival ?: return@graphicsLayer
                 val ms = a.clock.value - drop
                 if (ms < 0f) { alpha = 0f; return@graphicsLayer }

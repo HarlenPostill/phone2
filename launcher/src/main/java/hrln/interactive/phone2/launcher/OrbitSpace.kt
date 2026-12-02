@@ -148,14 +148,37 @@ fun OrbitSpace(
     onShortcut: (AppShortcut, Rect?) -> Unit,
     onClose: () -> Unit,
     onClosed: () -> Unit,
+) = OrbitSpace(
+    SphereFace.Icon(space.app.icon), "Open ${space.app.label}", space.anchor, space.shortcuts,
+    open, badge, top, bottom, onOpenApp, onShortcut, onClose, onClosed,
+)
+
+/**
+ * The orbit around any sphere: [face] grows at [anchor] (root px, or the screen's centre) and
+ * [shortcuts] fly out around it. The pool table's long-press uses it with the cue ball.
+ */
+@Composable
+fun OrbitSpace(
+    face: SphereFace,
+    label: String,
+    anchor: Rect?,
+    shortcuts: List<AppShortcut>,
+    open: Boolean,
+    badge: Int,
+    top: Dp,
+    bottom: Dp,
+    onOpenApp: (Rect?) -> Unit,
+    onShortcut: (AppShortcut, Rect?) -> Unit,
+    onClose: () -> Unit,
+    onClosed: () -> Unit,
 ) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     val motion = Phone2.motion
     val density = LocalDensity.current
-    val p = remember(space) { Animatable(0f) }
-    val outs = remember(space) { space.shortcuts.map { Animatable(0f) } }
-    LaunchedEffect(space, open) {
+    val p = remember(anchor, shortcuts) { Animatable(0f) }
+    val outs = remember(anchor, shortcuts) { shortcuts.map { Animatable(0f) } }
+    LaunchedEffect(anchor, shortcuts, open) {
         coroutineScope {
             if (open) {
                 launch { p.animateTo(1f, motion.spring.firm.spec()) }
@@ -172,12 +195,12 @@ fun OrbitSpace(
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         // The bubble stays where it is; the shortcuts go wherever there's room around it
-        val center = space.anchor?.let { Offset(it.exactCenterX(), it.exactCenterY()) } ?: Offset(w / 2, h / 2)
-        val spots = remember(space, w, h, top, bottom) {
+        val center = anchor?.let { Offset(it.exactCenterX(), it.exactCenterY()) } ?: Offset(w / 2, h / 2)
+        val spots = remember(anchor, shortcuts, w, h, top, bottom) {
             with(density) {
                 val edge = Spacing.s8.toPx()
                 spots(
-                    space.shortcuts.size, center,
+                    shortcuts.size, center,
                     androidx.compose.ui.geometry.Rect(edge, top.toPx() + edge, w - edge, h - bottom.toPx() - edge),
                 )
             }
@@ -197,7 +220,7 @@ fun OrbitSpace(
         )
 
         // Shortcuts fly out from the bubble
-        space.shortcuts.forEachIndexed { i, sc ->
+        shortcuts.forEachIndexed { i, sc ->
             val (dx, dy) = spots[i]
             val a = outs[i]
             Column(
@@ -219,7 +242,7 @@ fun OrbitSpace(
                     Rect((x - r).roundToInt(), (y - r).roundToInt(), (x + r).roundToInt(), (y + r).roundToInt())
                 }
                 Sphere(
-                    sc.face ?: SphereFace.Icon(space.app.icon),
+                    sc.face ?: face,
                     Size.orbitSphere,
                     Modifier.clip(CircleShape).clickable(enabled = open) { onShortcut(sc, rect) },
                 )
@@ -239,10 +262,10 @@ fun OrbitSpace(
                 .graphicsLayer { val s = lerp(1f, Size.orbitBubble / Size.bubble, p.value); scaleX = s; scaleY = s },
         ) {
             Bubble(
-                face = SphereFace.Icon(space.app.icon),
+                face = face,
                 badge = badge,
                 selected = open,
-                contentDescription = "Open ${space.app.label}",
+                contentDescription = label,
                 onClick = { onOpenApp(bubbleRect(density)) },
             )
         }

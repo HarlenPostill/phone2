@@ -78,4 +78,21 @@ object Size {
 
     /** How far the face turns in 3D, in degrees. */
     const val tiltTurn = 8f
+
+    // Pool (design/specs/pool.md)
+    /** The balls' scale from a home bubble (84 → 40). */
+    const val poolZoom = 0.48f
+
+    /** Let go of a pinch below this scale and the table opens. */
+    const val poolPinch = 0.8f
+    val poolRail = 20.dp
+    val poolCushion = 10.dp
+    val poolTopRail = 56.dp
+    val poolPocket = 58.dp
+    val poolPocketSide = 50.dp
+    val poolCue = 340.dp
+    val poolCueTip = 7.dp
+    val poolCueButt = 15.dp
+    val poolMeter = 44.dp
+    val poolMeterHeight = 200.dp
 }
