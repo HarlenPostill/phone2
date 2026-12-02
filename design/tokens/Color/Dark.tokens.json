@@ -316,5 +316,177 @@
         "$value": "#E4D0FF"
       }
     }
+  },
+  "pool": {
+    "felt": {
+      "start": {
+        "$type": "color",
+        "$value": "#2A8F50",
+        "$description": "Felt under the lamp"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#0F4F2B",
+        "$description": "Felt at the corners"
+      }
+    },
+    "cushion": {
+      "start": {
+        "$type": "color",
+        "$value": "#2B8A4E",
+        "$description": "Cushion nose (lit)"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#0B3F22",
+        "$description": "Cushion base"
+      }
+    },
+    "cushionEdge": {
+      "$type": "color",
+      "$value": "#6FD596",
+      "$description": "Highlight along the cushion nose"
+    },
+    "wood": {
+      "start": {
+        "$type": "color",
+        "$value": "#8A4422",
+        "$description": "Rail, lit middle"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#4A1F0D",
+        "$description": "Rail, edges"
+      }
+    },
+    "woodGrain": {
+      "$type": "color",
+      "$value": "#2E1206",
+      "$description": "Rail grain lines"
+    },
+    "woodEdge": {
+      "$type": "color",
+      "$value": "#D9965E",
+      "$description": "Rail bevel highlight"
+    },
+    "pocket": {
+      "$type": "color",
+      "$value": "#020604"
+    },
+    "leather": {
+      "$type": "color",
+      "$value": "#1A0F0A",
+      "$description": "Pocket liner"
+    },
+    "diamond": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFF",
+        "$description": "Mother-of-pearl sight, lit"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#C9D6E3",
+        "$description": "Mother-of-pearl sight, shade"
+      }
+    },
+    "sight": {
+      "$type": "color",
+      "$value": "#F3E7D3",
+      "$description": "Shots count on the rail"
+    },
+    "cue": {
+      "start": {
+        "$type": "color",
+        "$value": "#F4E2BC",
+        "$description": "Maple shaft"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#C9A36A",
+        "$description": "Maple forearm"
+      }
+    },
+    "chalk": {
+      "$type": "color",
+      "$value": "#3F7FE8",
+      "$description": "Cue tip"
+    },
+    "ferrule": {
+      "$type": "color",
+      "$value": "#F7F3EA",
+      "$description": "Cue ferrule"
+    },
+    "ebony": {
+      "$type": "color",
+      "$value": "#1C110C",
+      "$description": "Cue points and butt sleeve"
+    },
+    "wrap": {
+      "$type": "color",
+      "$value": "#2C2C33",
+      "$description": "Cue linen wrap"
+    },
+    "metal": {
+      "start": {
+        "$type": "color",
+        "$value": "#F2F4F7",
+        "$description": "Cue joint and rings, lit"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#7D8590",
+        "$description": "Cue joint and rings, shade"
+      }
+    },
+    "brass": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFE29A",
+        "$description": "Meter knob, lit"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#9C6A1E",
+        "$description": "Meter knob, shade"
+      }
+    },
+    "groove": {
+      "$type": "color",
+      "$value": "#0A1A10",
+      "$description": "Meter groove"
+    },
+    "shadow": {
+      "$type": "color",
+      "$value": "#00000080",
+      "$description": "Ball and cue shadows on the cloth"
+    },
+    "guide": {
+      "$type": "color",
+      "$value": "#FFFFFFB3",
+      "$description": "Aim guide"
+    },
+    "cueBall": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFFFFF"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#E4E9F2"
+      }
+    },
+    "power": {
+      "start": {
+        "$type": "color",
+        "$value": "#FFE066",
+        "$description": "Power meter, light pull"
+      },
+      "end": {
+        "$type": "color",
+        "$value": "#FF4D4D",
+        "$description": "Power meter, full pull"
+      }
+    }
   }
 }

@@ -31,11 +31,9 @@ import hrln.interactive.phone2.designsystem.Size
 import hrln.interactive.phone2.designsystem.Spacing
 import hrln.interactive.phone2.designsystem.components.Glyph
 import hrln.interactive.phone2.designsystem.components.GlassPill
-import hrln.interactive.phone2.designsystem.components.LiveStrip
 import hrln.interactive.phone2.designsystem.components.Mdi
 import hrln.interactive.phone2.designsystem.components.RollingCount
 import hrln.interactive.phone2.designsystem.components.Sphere
-import hrln.interactive.phone2.designsystem.components.SphereFace
 
 // Each page fills the screen and runs under the category bar: [header] is the bar's bottom edge.
 
@@ -82,14 +80,13 @@ fun UnreadPage(apps: List<LaunchableApp>, unread: Int, host: BubbleHost, header:
 }
 
 /**
- * A space (Talk, Listen, Go, Work, Play): its apps, and a live strip on Listen.
+ * A space (Talk, Listen, Go, Work, Play): its apps.
  */
 @Composable
 fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, header: Dp, navBottom: Dp) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     Box(Modifier.fillMaxSize()) {
-        val strip = if (space == Space.Listen) apps.firstOrNull() else null
         if (apps.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = header + Size.sphereHero * 2),
@@ -98,19 +95,7 @@ fun SpacePage(space: Space, apps: List<LaunchableApp>, host: BubbleHost, header:
                 BasicText("Nothing in ${space.label} yet", style = type.label.copy(color = vita.mute))
             }
         } else {
-            HoneycombPager(apps, host, top = header + (if (strip != null) Size.gridTopSpace else Size.gridTop), bottom = navBottom, header = header)
-        }
-        if (strip != null) {
-            // Sample live item for this first pass (no media session access yet)
-            LiveStrip(
-                face = SphereFace.Icon(strip.icon),
-                caption = "Now playing",
-                title = "Dinner mix",
-                detail = "${strip.label} · paused at 1:12",
-                onClick = { host.onOpen(strip, null) },
-                onPlay = { host.onOpen(strip, null) },
-                modifier = Modifier.padding(horizontal = Spacing.s16).padding(top = header + Spacing.s14),
-            )
+            HoneycombPager(apps, host, top = header + Size.gridTop, bottom = navBottom, header = header)
         }
     }
 }

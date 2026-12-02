@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B7BFF"/><stop offset="1" stop-color="#0F1B3D"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="108" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9DB8FF" stop-opacity="0"/><stop offset="0.5" stop-color="#9DB8FF" stop-opacity="0.55"/><stop offset="1" stop-color="#9DB8FF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#E8EEFF"/><stop offset="1" stop-color="#9DB8FF"/>
+    </radialGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#bg)"/>
+  <path d="M0 70 C30 52 60 92 108 64 L108 72 C60 100 30 60 0 78 Z" fill="url(#wave)"/>
+  <path d="M0 76 C34 62 62 96 108 72 L108 74 C62 98 34 64 0 78 Z" fill="#FFFFFF" fill-opacity="0.35"/>
+  <!-- foreground bubbles -->
+  <circle cx="63" cy="46" r="15" fill="url(#ball)"/>
+  <circle cx="44" cy="63" r="9" fill="url(#ball)"/>
+  <circle cx="37" cy="75" r="4.5" fill="url(#ball)"/>
+  <ellipse cx="58" cy="39" rx="5" ry="3" fill="#FFFFFF" fill-opacity="0.9" transform="rotate(-30 58 39)"/>
+  <ellipse cx="41" cy="59" rx="3" ry="1.8" fill="#FFFFFF" fill-opacity="0.9" transform="rotate(-30 41 59)"/>
+</svg>

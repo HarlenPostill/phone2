@@ -237,6 +237,66 @@
       "$type": "dimension",
       "$value": "44px",
       "$description": "The tutorial's finger ghost"
+    },
+    "poolZoom": {
+      "$type": "number",
+      "$value": 0.48,
+      "$description": "Pool: the balls' scale from a home bubble (84 → 40)"
+    },
+    "poolPinch": {
+      "$type": "number",
+      "$value": 0.8,
+      "$description": "Pool: let go of a pinch below this scale and the table opens"
+    },
+    "poolRail": {
+      "$type": "dimension",
+      "$value": "20px",
+      "$description": "Pool: wooden rail at the sides and bottom"
+    },
+    "poolCushion": {
+      "$type": "dimension",
+      "$value": "10px",
+      "$description": "Pool: rubber cushion between the rail and the felt"
+    },
+    "poolTopRail": {
+      "$type": "dimension",
+      "$value": "56px",
+      "$description": "Pool: rail under the status bar, holds the tray and Shots"
+    },
+    "poolPocket": {
+      "$type": "dimension",
+      "$value": "58px",
+      "$description": "Pool: corner pocket diameter"
+    },
+    "poolPocketSide": {
+      "$type": "dimension",
+      "$value": "50px",
+      "$description": "Pool: side pocket diameter"
+    },
+    "poolCue": {
+      "$type": "dimension",
+      "$value": "340px",
+      "$description": "Pool: cue length"
+    },
+    "poolCueTip": {
+      "$type": "dimension",
+      "$value": "7px",
+      "$description": "Pool: cue width at the tip"
+    },
+    "poolCueButt": {
+      "$type": "dimension",
+      "$value": "15px",
+      "$description": "Pool: cue width at the butt"
+    },
+    "poolMeter": {
+      "$type": "dimension",
+      "$value": "44px",
+      "$description": "Pool: power meter width"
+    },
+    "poolMeterHeight": {
+      "$type": "dimension",
+      "$value": "200px",
+      "$description": "Pool: power meter height"
     }
   }
 }

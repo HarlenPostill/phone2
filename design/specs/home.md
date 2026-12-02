@@ -38,7 +38,7 @@ Screens are 393 × 852 dp.
 - **Under the header**: pages run up under the category bar instead of stopping at it. Bubbles
   that scroll up past the first row's place cross-fade (over 24) into a blurred copy (radius 12)
   that thins out towards the top, so they go under the bar, Unread's "12 unread · Mark all read"
-  row and Listen's strip like frosted glass, not a hard cut (`Modifier.edgeBlur`).
+  row like frosted glass, not a hard cut (`Modifier.edgeBlur`).
 
 ## Pages
 
@@ -47,7 +47,7 @@ Screens are 393 × 852 dp.
 | All | Every app, bubbles from y 118, paged vertically |
 | Unread | "12 unread" + **Mark all read**, the apps with notifications, and the reverse sheet (below). Only exists while something is unread |
 | Unread (all read) | Not used any more: when everything is read, the sheet drops, the pager slides back to All, and the Unread page and chip are removed until something new arrives |
-| Space (Listen) | Tinted wallpaper (#FFF4F0 → #FFD3E0), a live strip on top (Now Playing, 72 tall) and the space's apps from y 200 |
+| Space (Listen) | Tinted wallpaper (#FFF4F0 → #FFD3E0) and the space's apps, from the same top as All |
 | Search | Island (369 × 164, radius 34): query, Auto / Web / Ask switch, top hit with actions. Then app pills, Ask card, web rows and the keyboard |
 
 ## Reverse sheet (Unread)
@@ -89,8 +89,7 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
 - Apps go into spaces from a hand-made package map, then Android's `ApplicationInfo.category`.
   Apps that match neither only show in All.
 - Unread uses sample notifications for now (`SampleNotifications`), behind a `NotificationSource`
-  interface that a NotificationListenerService can replace. The Listen "Now playing" strip is a
-  sample too.
+  interface that a NotificationListenerService can replace.
 - Search modes: **Auto** reads the query. A link (`example.com`) opens; a question (ends in "?",
   starts with what / how / can / write…, or 5+ words) goes to Ask; a one- or two-word query that
   starts an app's name (or a word in it) opens the app; anything else is a web search. **Web**
