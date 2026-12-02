@@ -24,4 +24,6 @@ object Phone2 {
         @Composable @ReadOnlyComposable get() = LocalPhone2Motion.current
     val vita: VitaColors
         @Composable @ReadOnlyComposable get() = LocalPhone2Colors.current.vita
+    val pool: PoolColors
+        @Composable @ReadOnlyComposable get() = LocalPhone2Colors.current.pool
 }

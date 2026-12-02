@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
@@ -56,6 +57,9 @@ sealed interface SphereFace {
 
     /** A white mdi glyph on a token gradient, as the design file draws it. */
     data class Glyph(val icon: ImageVector, val brush: Brush) : SphereFace
+
+    /** A plain token gradient, like the pool table's cue ball. */
+    data class Solid(val brush: Brush) : SphereFace
 }
 
 @Composable
@@ -71,6 +75,7 @@ private fun BoxScope.Face(face: SphereFace, d: Dp, glyphRatio: Float) {
                 Box(Modifier.matchParentSize().background(face.brush))
                 Glyph(face.icon, vita.rim, d * glyphRatio, Modifier.align(Alignment.Center))
             }
+            is SphereFace.Solid -> Box(Modifier.matchParentSize().background(face.brush))
         }
     }
 }
@@ -128,21 +133,7 @@ fun Bubble(
                     .border(Size.focusRing, vita.accent, ringShape),
             )
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .sphereDepth(d, vita)
-                .clip(CircleShape)
-                .background(vita.rim),
-        ) {
-            Face(face, d, glyphRatio = 0.48f)
-            Box(Modifier.matchParentSize().sphereLights(d, vita))
-            // Crescent gloss: an oval (x .2d, y .07d, .6d × .34d) that stays inside the rim; the fig's
-            // .66d-wide stadium pokes past the circle at its top corners and gets cut by the clip.
-            // With Tilt shine on it slides as you tilt, with a pool-ball specular spot
-            Box(Modifier.matchParentSize().tiltGloss(vita.gloss, vita.rim, vita.light.core, LocalTilt.current))
-            Box(Modifier.matchParentSize().border(Size.bubbleRim, vita.rim, CircleShape))
-        }
+        BubbleGlass(face, Modifier.fillMaxSize())
         // Badge: 26 at x d−24, y −2
         AnimatedVisibility(
             visible = badge > 0,
@@ -155,6 +146,66 @@ fun Bubble(
         }
     }
 }
+
+/** The bubble's glass sphere itself, without its states or touch handling. */
+@Composable
+private fun BubbleGlass(face: SphereFace, modifier: Modifier) {
+    val d = Size.bubble
+    Box(
+        modifier
+            .sphereDepth(d, vita)
+            .clip(CircleShape)
+            .background(vita.rim),
+    ) {
+        Face(face, d, glyphRatio = 0.48f)
+        Box(Modifier.matchParentSize().sphereLights(d, vita))
+        // Crescent gloss: an oval (x .2d, y .07d, .6d × .34d) that stays inside the rim; the fig's
+        // .66d-wide stadium pokes past the circle at its top corners and gets cut by the clip.
+        // With Tilt shine on it slides as you tilt, with a pool-ball specular spot
+        Box(Modifier.matchParentSize().tiltGloss(vita.gloss, vita.rim, vita.light.core, LocalTilt.current))
+        Box(Modifier.matchParentSize().border(Size.bubbleRim, vita.rim, CircleShape))
+    }
+}
+
+/**
+ * A pool ball (design/specs/pool.md › Balls), at bubble size for the table to move and scale with a
+ * graphics layer. No rim: the face is the ball's paint. Lit like a phenolic ball under the table
+ * lamp: shaded towards its edges, a crisp lamp specular in a soft sheen, and green bounce light
+ * from the felt along its bottom. With Tilt shine the light slides as you tilt. No touch handling;
+ * the table draws its shadow on the cloth.
+ */
+@Composable
+fun PoolBall(face: SphereFace, modifier: Modifier = Modifier) {
+    val d = Size.bubble
+    val tilt = LocalTilt.current
+    val bounce = Phone2.pool.cushionEdge
+    Box(modifier.requiredSize(d).clip(CircleShape)) {
+        Face(face, d, glyphRatio = 0.48f)
+        Box(Modifier.matchParentSize().ballLight(tilt, bounce))
+    }
+}
+
+/** The ball's lighting, drawn over its face (see [PoolBall]). */
+private fun Modifier.ballLight(tilt: hrln.interactive.phone2.designsystem.Tilt?, bounce: androidx.compose.ui.graphics.Color): Modifier =
+    drawBehind {
+        val w = size.width
+        val h = tilt?.highlight ?: androidx.compose.ui.geometry.Offset.Zero
+        val black = androidx.compose.ui.graphics.Color.Black
+        val white = androidx.compose.ui.graphics.Color.White
+        val light = androidx.compose.ui.geometry.Offset(w * (0.36f + h.x * 0.1f), w * (0.3f + h.y * 0.1f))
+        // Form shading: the far side of the sphere turns away from the lamp
+        drawRect(Brush.radialGradient(0f to black.copy(alpha = 0f), 0.42f to black.copy(alpha = 0f), 0.78f to black.copy(alpha = 0.3f), 1f to black.copy(alpha = 0.62f), center = light, radius = w * 0.98f))
+        // Edge falloff all round (a sphere's silhouette is always darker)
+        val mid = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+        drawRect(Brush.radialGradient(0.78f to black.copy(alpha = 0f), 1f to black.copy(alpha = 0.38f), center = mid, radius = w / 2))
+        // Felt bounce along the bottom
+        drawRect(Brush.radialGradient(0f to bounce.copy(alpha = 0.42f), 1f to bounce.copy(alpha = 0f), center = androidx.compose.ui.geometry.Offset(w / 2, w * 1.04f), radius = w * 0.42f))
+        // Broad sheen, then the lamp's hot spot, and a faint second reflection low on the far side
+        drawRect(Brush.radialGradient(0f to white.copy(alpha = 0.38f), 1f to white.copy(alpha = 0f), center = light, radius = w * 0.4f))
+        drawCircle(Brush.radialGradient(0f to white, 0.45f to white.copy(alpha = 0.92f), 1f to white.copy(alpha = 0f), center = light, radius = w * 0.1f), w * 0.1f, light)
+        val low = androidx.compose.ui.geometry.Offset(w * (0.7f - h.x * 0.06f), w * (0.8f - h.y * 0.06f))
+        drawCircle(Brush.radialGradient(0f to white.copy(alpha = 0.22f), 1f to white.copy(alpha = 0f), center = low, radius = w * 0.11f), w * 0.11f, low)
+    }
 
 /** The unread count bubble: `vita/badge` gradient, white rim, the number rolls when it changes. */
 @Composable

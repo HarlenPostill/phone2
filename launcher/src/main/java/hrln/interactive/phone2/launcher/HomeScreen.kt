@@ -38,7 +38,14 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -330,6 +337,72 @@ fun HomeScreen(state: HomeState) {
     val orbitIconPx = with(density) { Size.orbitSphere.roundToPx() }
     val actionBrush = vita.badge.brush
 
+    // ── Pool (pool.md): pinch in and the bubbles on screen become balls on a pool table
+    var pool by remember { mutableStateOf<PoolSession?>(null) }
+    var pinch by remember { mutableFloatStateOf(1f) }
+    val placed = remember { HashMap<Any, Pair<LaunchableApp, LayoutCoordinates>>() }
+    // The rack's centre (root px): the middle of the bubbles on screen when a pinch starts
+    var rackAt by remember { mutableStateOf<Offset?>(null) }
+    // Only bubbles on screen join the rack; the pages either side stay where they are
+    var rackArea by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    // 0 on Home → 1 on the table: follows the pinch, holds at 1 in the game, runs back down on the way out
+    val stage: () -> Float = {
+        val game = pool
+        when {
+            game == null -> ((1f - pinch) / (1f - Size.poolPinch)).coerceIn(0f, 1f)
+            game.leaving -> game.shown.value
+            else -> 1f
+        }
+    }
+    val tableBehind by remember { derivedStateOf { stage() > 0f } }
+    /** The bubbles on screen: app and home centre, top to bottom. */
+    fun screenArea(): androidx.compose.ui.geometry.Rect = with(density) {
+        androidx.compose.ui.geometry.Rect(0f, (statusTop + Spacing.s6 + Size.categoryBar).toPx(), view.width.toFloat(), view.height - navBottom.toPx())
+    }
+    fun onScreen(): List<Pair<LaunchableApp, Offset>> {
+        val area = screenArea()
+        return placed.values.mapNotNull { (app, at) ->
+            if (!at.isAttached) return@mapNotNull null
+            val c = at.localToRoot(Offset(at.size.width / 2f, at.size.height / 2f))
+            if (!area.contains(c)) null else app to c
+        }.distinctBy { it.first.key }.sortedWith(compareBy({ it.second.y }, { it.second.x }))
+    }
+    fun startRack() {
+        rackArea = screenArea()
+        val homes = onScreen().map { it.second }
+        rackAt = if (homes.isEmpty()) null else Offset((homes.minOf { it.x } + homes.maxOf { it.x }) / 2, (homes.minOf { it.y } + homes.maxOf { it.y }) / 2)
+    }
+    val canPinch by rememberUpdatedState(
+        !searchOpen && !spaceOpen && picking == null && historyOf == null && pool == null &&
+            (!tutorial || tutorialStep == 3) && !arriving && pullPx == 0f,
+    )
+    fun enterPool() {
+        val bubbles = onScreen()
+        val c = rackAt ?: Offset.Zero
+        // They're already ball-sized and racked where the balls start: the rest of the table fades in
+        val session = PoolSession(
+            bubbles.map { it.first },
+            bubbles.map { it.second },
+            bubbles.map { c + (it.second - c) * PoolRackPack },
+            Size.poolZoom,
+        )
+        pool = session
+        pinch = 1f
+        if (tutorialStep == 3) tutorialStep = 4 // the tutorial's last step: "You're all set" over the table
+        scope.launch { session.shown.animateTo(1f, motion.tween(motion.duration.long, motion.easing.emphasized)) }
+    }
+    fun leavePool() {
+        val session = pool ?: return
+        if (session.leaving) return
+        session.leaving = true
+        session.anchorScale = 1f
+        scope.launch {
+            session.shown.animateTo(0f, motion.tween(motion.duration.long, motion.easing.standard))
+            if (pool === session) pool = null
+        }
+    }
+    BackHandler(enabled = pool != null) { leavePool() }
+
     BackHandler(enabled = searchOpen) { closeSearch() }
     BackHandler(enabled = !searchOpen && spaceOpen) { spaceOpen = false }
     BackHandler(enabled = picking != null) { picking = null }
@@ -339,7 +412,8 @@ fun HomeScreen(state: HomeState) {
     // Home pressed while home: close the orbit or search, else go back to All
     LaunchedEffect(Unit) {
         state.homePresses.collect {
-            if (spaceOpen) spaceOpen = false
+            if (pool != null) leavePool()
+            else if (spaceOpen) spaceOpen = false
             else if (searchOpen) closeSearch()
             else if (settings.startOn == StartOn.All && pager.currentPage.mod(pages.size) != 0) glideTo(pageFor(0))
         }
@@ -381,6 +455,13 @@ fun HomeScreen(state: HomeState) {
             onLongPress = ::longPress,
             orbitKey = { space?.app?.key },
             onVerticalPage = { if (tutorialStep == 0) tutorialStep = 1 },
+            shrink = { lerp(1f, Size.poolZoom, stage()) },
+            pull = { home ->
+                val c = rackAt
+                if (c == null || !rackArea.contains(home)) Offset.Zero else (c - home) * ((1f - PoolRackPack) * stage())
+            },
+            chrome = { 1f - stage() },
+            onPlaced = { slot, app, at -> if (at == null) placed.remove(slot) else placed[slot] = app to at },
         )
     }
 
@@ -410,17 +491,58 @@ fun HomeScreen(state: HomeState) {
             )
         }
 
-        // The home card: full screen, cut from the bottom (radius 44) as the sheet lifts
+        // The home card: full screen, cut from the bottom (radius 44) as the sheet lifts. A pinch in
+        // shrinks the bubbles in place with the fingers; let go past size/poolPinch and the table fades in.
+        val pinchSlop = with(density) { Spacing.s16.toPx() }
         Box(
             Modifier
                 .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var pinching = false
+                        var start = 0f
+                        var past = false
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            val down = e.changes.filter { it.pressed }
+                            if (down.isEmpty()) break
+                            if (down.size >= 2) {
+                                val span = (down[0].position - down[1].position).getDistance()
+                                if (!pinching && canPinch) {
+                                    // Only fingers moving together: spreading them does nothing
+                                    if (start == 0f) start = span
+                                    else if (start - span > pinchSlop) { pinching = true; start = span; startRack() }
+                                }
+                                if (pinching) {
+                                    pinch = (span / start).coerceIn(PINCH_FLOOR, 1f)
+                                    val now = pinch < Size.poolPinch
+                                    if (now != past) {
+                                        past = now
+                                        haptics.perform(if (now) Haptic.Threshold else Haptic.ThresholdRelease)
+                                    }
+                                }
+                            }
+                            if (pinching) e.changes.forEach { it.consume() }
+                        }
+                        if (pinching) {
+                            if (pinch < Size.poolPinch) enterPool()
+                            else scope.launch {
+                                androidx.compose.animation.core.animate(pinch, 1f, animationSpec = motion.spring.firm.spec()) { v, _ -> pinch = v }
+                            }
+                        }
+                    }
+                }
                 .graphicsLayer {
                     val l = lift()
+                    // Home stays put: the table fades in behind the bubbles and covers it (PoolTableArt)
                     shape = CardShape(l * sheetPx, radiusPx * (l * 3f).coerceAtMost(1f))
                     clip = true
                 },
         ) {
             PagerWallpaper(pages, position, moving = settings.movingWallpaper) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
+            // Pool: the table fades in over the wallpaper, under the bubbles, as the pinch closes
+            if (tableBehind) PoolTableArt(stage)
             // The pages run under the category bar (and blur as they go under it: edgeBlur)
             val header = statusTop + Spacing.s6 + Size.categoryBar
             HorizontalPager(
@@ -448,7 +570,9 @@ fun HomeScreen(state: HomeState) {
                 }
                 }
             }
-            Column(Modifier.fillMaxWidth()) {
+            // The category bar slides up and away as the table comes in
+            val barHide = with(density) { (statusTop + Spacing.s6 + Size.categoryBar).toPx() }
+            Column(Modifier.fillMaxWidth().graphicsLayer { val k = stage(); translationY = -barHide * k; alpha = 1f - k }) {
                 Spacer(Modifier.height(statusTop + Spacing.s6))
                 CategoryBar(
                     items = Category.withCollections(settings.collections).map {
@@ -511,6 +635,8 @@ fun HomeScreen(state: HomeState) {
             onLaunch = { app -> closeSearch(); open(app, null) },
         )
 
+        pool?.let { androidx.compose.runtime.key(it) { PoolTable(it, onLeave = ::leavePool) } }
+
         // Over everything, search included: the last step opens search and its toast shows over it
         if (tutorial) {
             TutorialOverlay(
@@ -519,10 +645,15 @@ fun HomeScreen(state: HomeState) {
                 navBottom = navBottom,
                 onSkip = { settings.tutorialDone = true },
                 onToastDone = { settings.tutorialDone = true },
+                paused = searchOpen && tutorialStep == 3,
+                fade = { if (tutorialStep == 3) stage() else 0f },
             )
         }
     }
 }
+
+/** How far the pinch reading can drop (the bubbles stop shrinking at size/poolPinch). */
+private const val PINCH_FLOOR = 0.5f
 
 /** Pages in the looping category pager (a long run that starts in the middle). */
 private const val LOOPS = 1000

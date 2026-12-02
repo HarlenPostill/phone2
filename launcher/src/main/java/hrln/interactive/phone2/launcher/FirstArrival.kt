@@ -105,25 +105,35 @@ fun squash(ms: Float): Float = if (ms < 0f) 0f else 0.12f * exp(-ms / 110f) * co
  * down to search, 3 is the "You're all set" toast.
  */
 @Composable
-fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, onToastDone: () -> Unit) {
+fun TutorialOverlay(
+    step: Int,
+    barTop: Dp,
+    navBottom: Dp,
+    onSkip: () -> Unit,
+    onToastDone: () -> Unit,
+    /** The pinch step waits while search (opened by the step before) is still up. */
+    paused: Boolean = false,
+    /** How far a pinch has got: the pinch step's marks fade as the table comes in. */
+    fade: () -> Float = { 0f },
+) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     val motion = Phone2.motion
-    BackHandler(enabled = step < TOAST) { onSkip() }
+    BackHandler(enabled = step < TOAST && !paused) { onSkip() }
     LaunchedEffect(step) {
         if (step == TOAST) {
             delay(TOAST_MS)
             onToastDone()
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade() }) {
         val w = maxWidth
         val h = maxHeight
         val gridTop = barTop + Size.categoryBar
         // The page dots sit centred down the grid's right edge (Honeycomb.kt)
         val dotsCentre = gridTop + (h - gridTop) / 2
         val veil = vita.veil
-        val teaching = step < TOAST
+        val teaching = step < TOAST && !paused
 
         AnimatedVisibility(teaching, enter = fadeIn(motion.tween(motion.duration.medium)), exit = fadeOut(motion.tween(motion.duration.medium))) {
             Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -133,8 +143,8 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
                     val x = (w - Size.pageDotsEdge - Spacing.s20).toPx()
                     val top = (dotsCentre - Size.sphereHero).toPx()
                     drawRoundRect(veil, Offset(x, top), androidx.compose.ui.geometry.Size((Size.pageDotsEdge + Spacing.s16).toPx(), (Size.sphereHero * 2).toPx()), r, blendMode = BlendMode.Clear)
-                } else if (step == 2) {
-                    // Pull down: nothing to light, the whole page is the handle
+                } else if (step == 2 || step == PINCH) {
+                    // Pull down and pinch: nothing to light, the whole page is the handle
                 } else {
                     val x = Spacing.s6.toPx()
                     drawRoundRect(veil, Offset(x, (barTop - Spacing.s4).toPx()), androidx.compose.ui.geometry.Size(size.width - x * 2, (Size.categoryBar + Spacing.s8).toPx()), r, blendMode = BlendMode.Clear)
@@ -142,7 +152,11 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
             }
         }
 
-        if (teaching) FingerGhost(direction = when (step) { 0 -> Swipe.Up; 1 -> Swipe.Left; else -> Swipe.Down }, w = w, h = h)
+        if (teaching && step == PINCH) {
+            // Two fingers closing in on the bubbles
+            FingerGhost(direction = Swipe.PinchIn, w = w, h = h)
+            FingerGhost(direction = Swipe.PinchOut, w = w, h = h)
+        } else if (teaching) FingerGhost(direction = when (step) { 0 -> Swipe.Up; 1 -> Swipe.Left; else -> Swipe.Down }, w = w, h = h)
 
         // Coach card or toast at the bottom
         // Above the keyboard: the toast shows over search, which may have it up
@@ -165,14 +179,15 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
                         BasicText("Skip", style = type.label.copy(color = vita.mute), modifier = Modifier.clip(CircleShape).clickable(onClick = onSkip).padding(Spacing.s4))
                     }
                     BasicText(
-                        when (step) { 0 -> "Swipe up for more apps"; 1 -> "Swipe sideways between spaces"; else -> "Pull down to search" },
+                        when (step) { 0 -> "Swipe up for more apps"; 1 -> "Swipe sideways between spaces"; 2 -> "Pull down to search"; else -> "Pinch in to play pool" },
                         style = type.heading.copy(color = vita.ink),
                     )
                     BasicText(
                         when (step) {
                             0 -> "Your apps are grouped vertically. Scroll past the end to go back to the top."
                             1 -> "All, Unread, then your spaces. Or tap a category up top to jump straight there."
-                            else -> "Drag down on your apps to find anything."
+                            2 -> "Drag down on your apps to find anything."
+                            else -> "Your apps rack up on a pool table. Long-press the table to leave."
                         },
                         style = type.item.copy(color = vita.mute),
                     )
@@ -202,7 +217,8 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
     }
 }
 
-private enum class Swipe { Up, Left, Down }
+/** PinchIn and PinchOut are the two fingers of a pinch: top right and bottom left, moving together. */
+private enum class Swipe { Up, Left, Down, PinchIn, PinchOut }
 
 /** A white finger ghost that slides up, right to left or down with a fading trail, every 1.6 s. */
 @Composable
@@ -223,11 +239,15 @@ private fun FingerGhost(direction: Swipe, w: Dp, h: Dp) {
         Swipe.Up -> DpOffset(w / 2, h * 0.66f)
         Swipe.Left -> DpOffset(w * 0.78f, h * 0.46f)
         Swipe.Down -> DpOffset(w / 2, h * 0.3f)
+        Swipe.PinchIn -> DpOffset(w * 0.76f, h * 0.26f)
+        Swipe.PinchOut -> DpOffset(w * 0.24f, h * 0.56f)
     }
     val to = when (direction) {
         Swipe.Up -> DpOffset(w / 2, h * 0.4f)
         Swipe.Left -> DpOffset(w * 0.22f, h * 0.46f)
         Swipe.Down -> DpOffset(w / 2, h * 0.56f)
+        Swipe.PinchIn -> DpOffset(w * 0.58f, h * 0.36f)
+        Swipe.PinchOut -> DpOffset(w * 0.42f, h * 0.46f)
     }
     val at = DpOffset(from.x + (to.x - from.x) * move, from.y + (to.y - from.y) * move)
     val accent = vita.accent
@@ -248,11 +268,12 @@ private fun FingerGhost(direction: Swipe, w: Dp, h: Dp) {
             .dropShadow(CircleShape, Shadow(radius = Spacing.s16, color = vita.shadow.glass, offset = DpOffset(Dp.Hairline, Spacing.s6)))
             .background(vita.rim, CircleShape),
     )
-    // The direction, ahead of where the finger starts
+    // The direction, ahead of where the finger starts (a pinch's fingers show it themselves)
     val arrowAt = when (direction) {
         Swipe.Up -> DpOffset(w / 2, to.y - Spacing.s32)
         Swipe.Left -> DpOffset(to.x - Spacing.s32, to.y)
         Swipe.Down -> DpOffset(w / 2, to.y + Spacing.s32)
+        Swipe.PinchIn, Swipe.PinchOut -> return
     }
     Box(
         Modifier
@@ -261,13 +282,16 @@ private fun FingerGhost(direction: Swipe, w: Dp, h: Dp) {
             .graphicsLayer { this.alpha = (move * 1.4f).coerceAtMost(1f) * alpha },
         contentAlignment = Alignment.Center,
     ) {
-        val glyph = when (direction) { Swipe.Up -> Mdi.chevronDoubleUp; Swipe.Left -> Mdi.chevronDoubleLeft; Swipe.Down -> Mdi.chevronDoubleDown }
+        val glyph = when (direction) { Swipe.Up -> Mdi.chevronDoubleUp; Swipe.Left -> Mdi.chevronDoubleLeft; else -> Mdi.chevronDoubleDown }
         Glyph(glyph, vita.accent, Size.pillSmall)
     }
 }
 
 /** The step that's the "You're all set" toast; the ones before it are taught. */
-private const val TOAST = 3
+private const val TOAST = 4
+
+/** The last taught step: pinch in to play pool. */
+private const val PINCH = 3
 private const val VEIL_ALPHA = 0.72f
 private const val GESTURE_MS = 1600
 private const val TOAST_MS = 2000L
