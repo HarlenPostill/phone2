@@ -151,9 +151,14 @@ one; doing it moves on.
    across the bubbles and the wallpaper's hue starts to shift with it. Swiping lands on Unread
    (or the first space).
 3. **Pull down to search.** "Drag down on your apps to find anything." Nothing is lit; the ghost
-   slides down the middle with `mdi:chevron-double-down` ahead of it. Opening search turns the
-   coach card into a "You're all set" toast over search (above the keyboard) that floats off
-   after 2 s. With Pull to search off, this step is skipped.
+   slides down the middle with `mdi:chevron-double-down` ahead of it. Opening search moves on;
+   the next step waits, hidden, until search closes (Back closes search, not the tutorial). With
+   Pull to search off, this step is skipped.
+4. **Pinch in to play pool.** "Your apps rack up on a pool table. Long-press the table to leave."
+   Nothing is lit; two ghosts, top right and bottom left, close in on the bubbles together. The
+   pinch is the real one (see `pool.md`): the veil, ghosts and card fade out as it closes, and
+   letting go past the threshold opens the table and turns the card into a "You're all set"
+   toast over it that floats off after 2 s.
 
 The tutorial draws over everything on Home, search included.
 

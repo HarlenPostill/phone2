@@ -15,6 +15,7 @@ data class Phone2Colors(
     val accent: Color,
     val divider: Color,
     val vita: VitaColors = Vita,
+    val pool: PoolColors = Pool,
 )
 
 val LightColors = Phone2Colors(
