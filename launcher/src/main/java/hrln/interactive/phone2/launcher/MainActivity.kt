@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
 import hrln.interactive.phone2.designsystem.Phone2
 import hrln.interactive.phone2.designsystem.LocalHapticLevel
 import hrln.interactive.phone2.designsystem.LocalTilt
@@ -73,6 +74,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.onHomeResumed(this, lifecycleScope)
+    }
+
+    override fun onPause() {
+        Updater.onHomePaused()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Updater.onHomeStopped(this)
     }
 
     override fun onNewIntent(intent: Intent) {
