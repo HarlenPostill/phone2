@@ -324,7 +324,7 @@ private fun LazyListScope.categories(settings: LauncherSettings, back: () -> Uni
 private fun LazyListScope.sort(settings: LauncherSettings, apps: List<LaunchableApp>, back: () -> Unit) {
     header("Sort into spaces", back)
     item {
-        SettingsGroup("Tap a space; tap it again for All only") {
+        SettingsGroup(null, Modifier.padding(top = Spacing.s14)) {
             apps.forEachIndexed { i, app ->
                 val space = settings.spaceFor(app)
                 SettingsRow(app.label, divider = i > 0, leading = { Sphere(SphereFace.Icon(app.icon), Size.sphereSmall) }) {

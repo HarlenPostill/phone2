@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,17 +101,17 @@ fun squash(ms: Float): Float = if (ms < 0f) 0f else 0.12f * exp(-ms / 110f) * co
 /**
  * The tutorial over the live Home (onboarding.md › Tutorial): a veil with the taught part cut out,
  * a finger ghost that shows the gesture, and a coach card with Skip. It takes no touches itself,
- * so the real gesture underneath moves it on. [step] 0 is swipe up, 1 is swipe sideways, 2 is the
- * "You're all set" toast.
+ * so the real gesture underneath moves it on. [step] 0 is swipe up, 1 is swipe sideways, 2 is pull
+ * down to search, 3 is the "You're all set" toast.
  */
 @Composable
 fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, onToastDone: () -> Unit) {
     val vita = Phone2.vita
     val type = Phone2.type.vita
     val motion = Phone2.motion
-    BackHandler(enabled = step < 2) { onSkip() }
+    BackHandler(enabled = step < TOAST) { onSkip() }
     LaunchedEffect(step) {
-        if (step == 2) {
+        if (step == TOAST) {
             delay(TOAST_MS)
             onToastDone()
         }
@@ -122,7 +123,7 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
         // The page dots sit centred down the grid's right edge (Honeycomb.kt)
         val dotsCentre = gridTop + (h - gridTop) / 2
         val veil = vita.veil
-        val teaching = step < 2
+        val teaching = step < TOAST
 
         AnimatedVisibility(teaching, enter = fadeIn(motion.tween(motion.duration.medium)), exit = fadeOut(motion.tween(motion.duration.medium))) {
             Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -132,6 +133,8 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
                     val x = (w - Size.pageDotsEdge - Spacing.s20).toPx()
                     val top = (dotsCentre - Size.sphereHero).toPx()
                     drawRoundRect(veil, Offset(x, top), androidx.compose.ui.geometry.Size((Size.pageDotsEdge + Spacing.s16).toPx(), (Size.sphereHero * 2).toPx()), r, blendMode = BlendMode.Clear)
+                } else if (step == 2) {
+                    // Pull down: nothing to light, the whole page is the handle
                 } else {
                     val x = Spacing.s6.toPx()
                     drawRoundRect(veil, Offset(x, (barTop - Spacing.s4).toPx()), androidx.compose.ui.geometry.Size(size.width - x * 2, (Size.categoryBar + Spacing.s8).toPx()), r, blendMode = BlendMode.Clear)
@@ -139,10 +142,11 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
             }
         }
 
-        if (teaching) FingerGhost(up = step == 0, w = w, h = h)
+        if (teaching) FingerGhost(direction = when (step) { 0 -> Swipe.Up; 1 -> Swipe.Left; else -> Swipe.Down }, w = w, h = h)
 
         // Coach card or toast at the bottom
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + Spacing.s24, start = Spacing.s24, end = Spacing.s24)) {
+        // Above the keyboard: the toast shows over search, which may have it up
+        Box(Modifier.align(Alignment.BottomCenter).imePadding().padding(bottom = navBottom + Spacing.s24, start = Spacing.s24, end = Spacing.s24)) {
             AnimatedVisibility(
                 teaching,
                 enter = slideInVertically(motion.spring.firm.spec()) { it / 2 } + fadeIn(motion.tween(motion.duration.medium)),
@@ -157,19 +161,25 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
                     verticalArrangement = Arrangement.spacedBy(Spacing.s6),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        BasicText(if (step == 0) "1 OF 2" else "2 OF 2", style = type.caption.copy(color = vita.accent), modifier = Modifier.weight(1f))
+                        BasicText("${step + 1} OF $TOAST", style = type.caption.copy(color = vita.accent), modifier = Modifier.weight(1f))
                         BasicText("Skip", style = type.label.copy(color = vita.mute), modifier = Modifier.clip(CircleShape).clickable(onClick = onSkip).padding(Spacing.s4))
                     }
-                    BasicText(if (step == 0) "Swipe up for more apps" else "Swipe sideways between spaces", style = type.heading.copy(color = vita.ink))
                     BasicText(
-                        if (step == 0) "Each space scrolls in pages. Keep going past the last one and you loop back to the first."
-                        else "All, Unread, then your spaces. Or tap a category up top to jump straight there.",
+                        when (step) { 0 -> "Swipe up for more apps"; 1 -> "Swipe sideways between spaces"; else -> "Pull down to search" },
+                        style = type.heading.copy(color = vita.ink),
+                    )
+                    BasicText(
+                        when (step) {
+                            0 -> "Your apps are grouped vertically. Scroll past the end to go back to the top."
+                            1 -> "All, Unread, then your spaces. Or tap a category up top to jump straight there."
+                            else -> "Drag down on your apps to find anything."
+                        },
                         style = type.item.copy(color = vita.mute),
                     )
                 }
             }
             AnimatedVisibility(
-                step == 2,
+                step == TOAST,
                 modifier = Modifier.align(Alignment.Center),
                 enter = slideInVertically(motion.spring.bouncy.spec()) { it } + fadeIn(motion.tween(motion.duration.medium)),
                 exit = slideOutVertically(motion.spring.firm.spec()) { -it } + fadeOut(motion.tween(motion.duration.medium)),
@@ -192,9 +202,11 @@ fun TutorialOverlay(step: Int, barTop: Dp, navBottom: Dp, onSkip: () -> Unit, on
     }
 }
 
-/** A white finger ghost that slides up (or right to left) with a fading trail, every 1.6 s. */
+private enum class Swipe { Up, Left, Down }
+
+/** A white finger ghost that slides up, right to left or down with a fading trail, every 1.6 s. */
 @Composable
-private fun FingerGhost(up: Boolean, w: Dp, h: Dp) {
+private fun FingerGhost(direction: Swipe, w: Dp, h: Dp) {
     val vita = Phone2.vita
     val loop = rememberInfiniteTransition(label = "finger")
     val t by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(GESTURE_MS, easing = LinearEasing), RepeatMode.Restart), label = "finger t")
@@ -207,8 +219,16 @@ private fun FingerGhost(up: Boolean, w: Dp, h: Dp) {
         else -> 1f
     }
     val d = Size.fingerGhost
-    val from = if (up) DpOffset(w / 2, h * 0.66f) else DpOffset(w * 0.78f, h * 0.46f)
-    val to = if (up) DpOffset(w / 2, h * 0.4f) else DpOffset(w * 0.22f, h * 0.46f)
+    val from = when (direction) {
+        Swipe.Up -> DpOffset(w / 2, h * 0.66f)
+        Swipe.Left -> DpOffset(w * 0.78f, h * 0.46f)
+        Swipe.Down -> DpOffset(w / 2, h * 0.3f)
+    }
+    val to = when (direction) {
+        Swipe.Up -> DpOffset(w / 2, h * 0.4f)
+        Swipe.Left -> DpOffset(w * 0.22f, h * 0.46f)
+        Swipe.Down -> DpOffset(w / 2, h * 0.56f)
+    }
     val at = DpOffset(from.x + (to.x - from.x) * move, from.y + (to.y - from.y) * move)
     val accent = vita.accent
     // Trail from where it started to the finger
@@ -229,16 +249,25 @@ private fun FingerGhost(up: Boolean, w: Dp, h: Dp) {
             .background(vita.rim, CircleShape),
     )
     // The direction, ahead of where the finger starts
-    val arrowAt = if (up) DpOffset(w / 2, to.y - Spacing.s32) else DpOffset(to.x - Spacing.s32, to.y)
+    val arrowAt = when (direction) {
+        Swipe.Up -> DpOffset(w / 2, to.y - Spacing.s32)
+        Swipe.Left -> DpOffset(to.x - Spacing.s32, to.y)
+        Swipe.Down -> DpOffset(w / 2, to.y + Spacing.s32)
+    }
     Box(
         Modifier
             .offset { IntOffset((arrowAt.x - Size.pill / 2).roundToPx(), (arrowAt.y - Size.pill / 2).roundToPx()) }
             .size(Size.pill)
             .graphicsLayer { this.alpha = (move * 1.4f).coerceAtMost(1f) * alpha },
         contentAlignment = Alignment.Center,
-    ) { Glyph(if (up) Mdi.chevronDoubleUp else Mdi.chevronDoubleLeft, vita.accent, Size.pillSmall) }
+    ) {
+        val glyph = when (direction) { Swipe.Up -> Mdi.chevronDoubleUp; Swipe.Left -> Mdi.chevronDoubleLeft; Swipe.Down -> Mdi.chevronDoubleDown }
+        Glyph(glyph, vita.accent, Size.pillSmall)
+    }
 }
 
+/** The step that's the "You're all set" toast; the ones before it are taught. */
+private const val TOAST = 3
 private const val VEIL_ALPHA = 0.72f
 private const val GESTURE_MS = 1600
 private const val TOAST_MS = 2000L
