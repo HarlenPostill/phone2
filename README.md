@@ -21,8 +21,8 @@ Then press Home and choose **phone2** as the default home app.
 
 ## Release
 
-Releases are minified and signed with your own key. Copy `keystore.properties.example` to
-`keystore.properties` (git-ignored), point it at your keystore, then on `main`:
+Releases are minified and signed with the release key: see [`docs/signing.md`](docs/signing.md)
+for making it, where it's stored and how to get it back on a new machine. Then on `main`:
 
 ```sh
 scripts/release.sh 0.3 "Release notes"

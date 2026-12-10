@@ -27,6 +27,7 @@ An Android home-screen launcher, with its design system kept beside the code.
   default home app.
 - Release: `scripts/release.sh <version> ["notes"]` on `main`. Installed launchers update themselves
   from the latest GitHub release (`Updater.kt`), so every release must be signed with the same release
-  key (`keystore.properties`, see `keystore.properties.example`). Never commit the keystore.
+  key (`docs/signing.md`: `~/keys/phone2-release.jks`, password in the Keychain). Never commit
+  the keystore or its password.
 - OpenPencil: `node design/tools/mcp.mjs --list`, `node design/tools/save.mjs`,
   `bash design/tools/recover.sh`.
