@@ -88,8 +88,12 @@ above are `size/…` (`Size.kt`), and motion is `motion/…` (see `motion.md`).
   as the reference look.
 - Apps go into spaces from a hand-made package map, then Android's `ApplicationInfo.category`.
   Apps that match neither only show in All.
-- Unread uses sample notifications for now (`SampleNotifications`), behind a `NotificationSource`
-  interface that a NotificationListenerService can replace.
+- Unread reads the phone's real notifications through `Phone2NotificationListener` into
+  `LiveNotifications` (a `NotificationSource`), once notification access is on. Ongoing ones
+  (music, calls, downloads), group summaries and phone2's own are left out. A notice is unread
+  until it's read in phone2 or cleared from the shade; history keeps the last 200 in memory, so a
+  launcher restart starts it again from what's in the shade. Tapping a notice opens what the
+  notification opens while it's still in the shade, else the app.
 - Search modes: **Auto** reads the query. A link (`example.com`) opens; a question (ends in "?",
   starts with what / how / can / write…, or 5+ words) goes to Ask; a one- or two-word query that
   starts an app's name (or a word in it) opens the app; anything else is a web search. **Web**

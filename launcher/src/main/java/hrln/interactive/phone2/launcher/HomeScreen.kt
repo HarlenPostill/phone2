@@ -77,7 +77,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Launcher state that outlives a composition: installed apps, notifications, Home presses. */
-class HomeState(val repo: AppRepository, val notifications: SampleNotifications, val settings: LauncherSettings) {
+class HomeState(val repo: AppRepository, val notifications: LiveNotifications, val settings: LauncherSettings) {
     var apps by mutableStateOf(emptyList<LaunchableApp>())
     val homePresses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -108,7 +108,6 @@ fun HomeScreen(state: HomeState) {
     LaunchedEffect(Unit) {
         suspend fun load() {
             state.apps = state.repo.launchableApps(iconPx, iconBg)
-            state.notifications.seed(state.apps)
         }
         load()
         state.repo.changes().collect { load() }
@@ -119,8 +118,9 @@ fun HomeScreen(state: HomeState) {
     val gridApps = remember(apps, settings.hiddenApps, settings.spaceOverrides) {
         apps.filterNot(settings::isHidden).map { it.copy(space = settings.spaceFor(it)) }
     }
-    val notices = state.notifications.notices
     val appsByPackage = remember(apps) { apps.groupBy { it.packageName } }
+    // Only notifications from apps on Home: system and shell ones have no bubble to show them on
+    val notices = state.notifications.notices.filter { it.packageName in appsByPackage }
 
     // ── First arrival (onboarding.md): plays once, after onboarding, when the apps are in
     val arriving = !settings.firstArrivalPlayed
@@ -476,7 +476,7 @@ fun HomeScreen(state: HomeState) {
                 onOpen = { item ->
                     val n = notices.firstOrNull { it.id == item.key } ?: return@NotificationSheet
                     state.notifications.markRead(n.id)
-                    appsByPackage[n.packageName]?.firstOrNull()?.let { state.repo.launch(it) }
+                    if (!state.notifications.openNotification(view.context, n.id)) appsByPackage[n.packageName]?.firstOrNull()?.let { state.repo.launch(it) }
                 },
                 contentPadding = PaddingValues(top = Spacing.s8, bottom = navBottom),
                 modifier = Modifier
@@ -497,6 +497,13 @@ fun HomeScreen(state: HomeState) {
         Box(
             Modifier
                 .fillMaxSize()
+                // Before the pinch: the clip also bounds touches, so the lifted sheet below gets its taps
+                .graphicsLayer {
+                    val l = lift()
+                    // Home stays put: the table fades in behind the bubbles and covers it (PoolTableArt)
+                    shape = CardShape(l * sheetPx, radiusPx * (l * 3f).coerceAtMost(1f))
+                    clip = true
+                }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -533,12 +540,6 @@ fun HomeScreen(state: HomeState) {
                         }
                     }
                 }
-                .graphicsLayer {
-                    val l = lift()
-                    // Home stays put: the table fades in behind the bubbles and covers it (PoolTableArt)
-                    shape = CardShape(l * sheetPx, radiusPx * (l * 3f).coerceAtMost(1f))
-                    clip = true
-                },
         ) {
             PagerWallpaper(pages, position, moving = settings.movingWallpaper) { pager.currentPage + pager.currentPageOffsetFraction - startPage + scrollBase }
             // Pool: the table fades in over the wallpaper, under the bubbles, as the pinch closes
@@ -619,7 +620,11 @@ fun HomeScreen(state: HomeState) {
         NotificationHistory(
             app = historyOf,
             notifications = state.notifications,
-            onOpen = { app, n -> historyOf = null; state.notifications.markRead(n.id); open(app, null) },
+            onOpen = { app, n ->
+                historyOf = null
+                state.notifications.markRead(n.id)
+                if (!state.notifications.openNotification(view.context, n.id)) open(app, null)
+            },
             onSettings = { app -> historyOf = null; state.repo.notificationSettings(app) },
             onClose = { historyOf = null },
         )
