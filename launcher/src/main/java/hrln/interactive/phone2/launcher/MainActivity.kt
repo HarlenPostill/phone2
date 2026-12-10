@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val settings = LauncherSettings.get(this)
-        state = HomeState(AppRepository(this), SampleNotifications(), settings)
+        state = HomeState(AppRepository(this), LiveNotifications, settings)
         // A launcher never finishes on Back; search and selection add their own handlers on top
         onBackPressedDispatcher.addCallback(this) {}
         setContent {

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,8 +22,26 @@ android {
         }
     }
 
+    // Release signing: your own key, from keystore.properties at the repo root (not committed; see
+    // keystore.properties.example) or PHONE2_KEYSTORE* environment variables. Without either, release
+    // builds come out unsigned and scripts/release.sh refuses to publish.
+    val keystore = Properties().apply {
+        rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+    }
+    fun signing(key: String, env: String): String? = keystore.getProperty(key) ?: System.getenv(env)
+    val storeFilePath = signing("storeFile", "PHONE2_KEYSTORE")
+    if (storeFilePath != null) {
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(storeFilePath)
+            storePassword = signing("storePassword", "PHONE2_KEYSTORE_PASSWORD")
+            keyAlias = signing("keyAlias", "PHONE2_KEY_ALIAS")
+            keyPassword = signing("keyPassword", "PHONE2_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             optimization {
                 enable = true

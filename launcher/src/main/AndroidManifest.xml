@@ -59,7 +59,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Notification access, asked for in onboarding (no-op until Unread reads real notifications) -->
+        <!-- Notification access, asked for in onboarding: feeds Unread, badges and notification history -->
         <service
             android:name=".Phone2NotificationListener"
             android:exported="true"

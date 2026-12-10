@@ -26,6 +26,7 @@ An Android home-screen launcher, with its design system kept beside the code.
 - Install on a device or emulator: `./gradlew :launcher:installDebug`, then pick phone2 as the
   default home app.
 - Release: `scripts/release.sh <version> ["notes"]` on `main`. Installed launchers update themselves
-  from the latest GitHub release (`Updater.kt`), so build releases with the same debug key as before.
+  from the latest GitHub release (`Updater.kt`), so every release must be signed with the same release
+  key (`keystore.properties`, see `keystore.properties.example`). Never commit the keystore.
 - OpenPencil: `node design/tools/mcp.mjs --list`, `node design/tools/save.mjs`,
   `bash design/tools/recover.sh`.
