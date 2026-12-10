@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,8 +22,35 @@ android {
         }
     }
 
+    // Release signing (docs/signing.md): your own key, from keystore.properties at the repo root (not
+    // committed; see keystore.properties.example) or PHONE2_KEYSTORE* environment variables. The
+    // password comes from there or, failing that, the macOS Keychain item "phone2-release-keystore".
+    // Without a keystore, release builds come out unsigned and scripts/release.sh refuses to publish.
+    val keystore = Properties().apply {
+        rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+    }
+    fun signing(key: String, env: String): String? = keystore.getProperty(key) ?: System.getenv(env)
+    val storeFilePath = signing("storeFile", "PHONE2_KEYSTORE")
+    if (storeFilePath != null) {
+        val keychainPassword by lazy {
+            runCatching {
+                providers.exec {
+                    commandLine("security", "find-generic-password", "-s", "phone2-release-keystore", "-w")
+                    isIgnoreExitValue = true
+                }.standardOutput.asText.get().trim().ifEmpty { null }
+            }.getOrNull()
+        }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(storeFilePath)
+            storePassword = signing("storePassword", "PHONE2_KEYSTORE_PASSWORD") ?: keychainPassword
+            keyAlias = signing("keyAlias", "PHONE2_KEY_ALIAS") ?: "phone2"
+            keyPassword = signing("keyPassword", "PHONE2_KEY_PASSWORD") ?: storePassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             optimization {
                 enable = true

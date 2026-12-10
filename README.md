@@ -19,6 +19,18 @@ Needs JDK 17+ and the Android SDK (compileSdk 37, minSdk 31).
 
 Then press Home and choose **phone2** as the default home app.
 
+## Release
+
+Releases are minified and signed with the release key: see [`docs/signing.md`](docs/signing.md)
+for making it, where it's stored and how to get it back on a new machine. Then on `main`:
+
+```sh
+scripts/release.sh 0.3 "Release notes"
+```
+
+Installed launchers update themselves from the latest GitHub release, but only to an APK signed
+with the same key as the installed one, so keep the keystore and its passwords backed up.
+
 ## Design
 
 Open `design/phone2.fig` in OpenPencil. Tokens in `design/tokens/` are mirrored in

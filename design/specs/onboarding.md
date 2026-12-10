@@ -112,8 +112,8 @@ the same launcher as before onboarding existed.
     system's home picker (`RoleManager.ROLE_HOME`). Without it there are no shortcuts
     (app-space.md › Limits).
   - **Notification access**: opens the notification listener
-    settings for `Phone2NotificationListener`, which doesn't read anything yet (Unread still uses
-    sample notifications).
+    settings for `Phone2NotificationListener`, which feeds Unread, badges and notification
+    history. Without it Unread stays empty.
 - Coming back granted, the check pops in on `spring/bouncy` and the card's sphere glows once.
 - The button reads **Jump in** whatever's granted; Settings › About keeps the way back to both.
 

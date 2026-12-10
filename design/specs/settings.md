@@ -65,6 +65,4 @@ change as soon as you come back to it.
 
 - **Theme**: the Vita home is light only, so there's no Light / Dark switch yet.
 - **Loop pages**: the category pager always loops.
-- **Notification access**: Unread uses sample notifications until a NotificationListenerService
-  is in.
 - Reordering categories.

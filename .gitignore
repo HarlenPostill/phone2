@@ -19,3 +19,8 @@ node_modules/
 
 # macOS
 .DS_Store
+
+# Release signing (keystore.properties.example shows the shape)
+keystore.properties
+*.jks
+*.keystore

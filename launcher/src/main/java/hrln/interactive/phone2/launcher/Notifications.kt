@@ -1,5 +1,9 @@
 package hrln.interactive.phone2.launcher
 
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -7,10 +11,7 @@ import androidx.compose.runtime.setValue
 /** One unread notification, tied to an installed app. */
 data class Notice(val id: String, val packageName: String, val sender: String, val message: String, val postedAt: Long)
 
-/**
- * Where Unread gets its notifications. This first pass uses [SampleNotifications]; a
- * NotificationListenerService can implement the same interface later.
- */
+/** Where Unread gets its notifications. [LiveNotifications] is the real one. */
 interface NotificationSource {
     /** What's unread, newest first. */
     val notices: List<Notice>
@@ -25,53 +26,74 @@ interface NotificationSource {
 }
 
 /**
- * Sample notifications for the installed apps this phone has, seeded once per launcher start.
- * Packages that aren't installed are skipped; if none match, the first few Talk and Work apps get
- * generic ones so Unread always has something to show.
+ * The phone's notifications, fed by [Phone2NotificationListener] once notification access is on.
+ * A notice is unread until it's read in phone2 or cleared from the shade; either way it stays in
+ * [history] (in memory, [MAX_HISTORY] at most) for the orbit's Notifications card. An update to a
+ * notification that's still showing replaces it and, if its text changed, makes it unread again.
+ * Call everything on the main thread.
  */
-class SampleNotifications : NotificationSource {
+object LiveNotifications : NotificationSource {
+    private const val MAX_HISTORY = 200
+
     override var history by mutableStateOf(emptyList<Notice>())
         private set
     private var read by mutableStateOf(emptySet<String>())
     override val notices: List<Notice> get() = history.filter { it.id !in read }
     override fun isRead(id: String) = id in read
-    private var seeded = false
 
-    fun seed(apps: List<LaunchableApp>, now: Long = System.currentTimeMillis()) {
-        if (seeded || apps.isEmpty()) return
-        seeded = true
-        val installed = apps.associateBy { it.packageName }
-        val out = mutableListOf<Notice>()
-        var minutes = 2L
-        fun add(pkg: String, sender: String, message: String) {
-            out += Notice("$pkg#${out.size}", pkg, sender, message, now - minutes * 60_000)
-            minutes = (minutes * 1.7).toLong() + 3
-        }
-        SAMPLES.filter { it.first in installed }.forEach { (pkg, lines) -> lines.forEach { (s, m) -> add(pkg, s, m) } }
-        if (out.isEmpty()) {
-            apps.filter { it.space == Space.Talk || it.space == Space.Work }.take(4).forEach { add(it.packageName, it.label, "New activity") }
-        }
-        history = out.sortedByDescending { it.postedAt }
+    /** What's still in the shade, so a tap can open the notification itself. */
+    private val tapIntents = mutableMapOf<String, PendingIntent>()
+
+    /** The listener connected: take what's in the shade now, newest first. */
+    fun replaceActive(active: List<Pair<Notice, PendingIntent?>>) {
+        tapIntents.clear()
+        active.forEach { (n, tap) -> if (tap != null) tapIntents[n.id] = tap }
+        val activeIds = active.map { it.first.id }.toSet()
+        // Earlier notices that were cleared while phone2 wasn't listening count as read
+        read = read + history.map { it.id }.filter { it !in activeIds }
+        post(active.map { it.first })
     }
 
-    // Reading a notification keeps it in [history]
+    fun posted(notice: Notice, tap: PendingIntent?) {
+        if (tap != null) tapIntents[notice.id] = tap else tapIntents.remove(notice.id)
+        post(listOf(notice))
+    }
+
+    /** Cleared from the shade: no longer unread, still in history. */
+    fun removed(id: String) {
+        tapIntents.remove(id)
+        if (history.any { it.id == id }) read = read + id
+    }
+
+    private fun post(incoming: List<Notice>) {
+        if (incoming.isEmpty()) return
+        val before = history.associateBy { it.id }
+        val changed = incoming.filter { n -> before[n.id].let { it == null || it.sender != n.sender || it.message != n.message } }
+        val ids = incoming.map { it.id }.toSet()
+        history = (incoming + history.filter { it.id !in ids }).sortedByDescending { it.postedAt }.take(MAX_HISTORY)
+        val kept = history.map { it.id }.toSet()
+        read = (read - changed.map { it.id }.toSet()).filter { it in kept }.toSet()
+    }
+
+    /** Opens what the notification opens, if it's still in the shade. */
+    fun openNotification(context: Context, id: String): Boolean = try {
+        val tap = tapIntents[id]
+        if (tap != null) {
+            // Home is in front: let the app's activity start from it (Android 14+ asks the sender to say so)
+            val options = ActivityOptions.makeBasic()
+            if (Build.VERSION.SDK_INT >= 36) options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
+            else if (Build.VERSION.SDK_INT >= 34) @Suppress("DEPRECATION") options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            tap.send(context, 0, null, null, null, null, options.toBundle())
+        }
+        tap != null
+    } catch (_: PendingIntent.CanceledException) {
+        tapIntents.remove(id)
+        false
+    }
+
     override fun markRead(id: String) { read = read + id }
     override fun markAppRead(packageName: String) { read = read + history.filter { it.packageName == packageName }.map { it.id } }
     override fun markAllRead() { read = history.map { it.id }.toSet() }
-
-    private companion object {
-        val SAMPLES: List<Pair<String, List<Pair<String, String>>>> = listOf(
-            "com.whatsapp" to listOf("Mia" to "Still on for dinner at 7?", "Mia" to "I'll book the table", "Dad" to "Call me when you can", "Climbing crew" to "Sat 9am?"),
-            "com.google.android.apps.messaging" to listOf("Mia" to "Still on for dinner at 7?", "Sam" to "the Vita build is up 👀", "+61 400 112 233" to "Your code is 482 113"),
-            "com.Slack" to listOf("#launcher" to "Sam: the Vita build is up 👀", "#design" to "Jo: new bubble shine looks great", "Priya" to "Can you review the sheet PR?"),
-            "com.google.android.gm" to listOf("Qantas" to "Your boarding pass for QF 412", "GitHub" to "[phone2] 2 new comments", "Mum" to "Photos from Sunday"),
-            "com.instagram.android" to listOf("jo.makes" to "Replied to your story", "sam.k" to "Liked your post"),
-            "com.google.android.calendar" to listOf("Standup" to "Today at 17:00 · notes due"),
-            "com.google.android.dialer" to listOf("Missed call" to "Dad · 2 calls"),
-            "com.google.android.youtube" to listOf("Design Weekly" to "New video: Skeuomorphism is back"),
-            "com.google.android.apps.photos" to listOf("Memories" to "3 years ago today"),
-        )
-    }
 }
 
 /** "2m", "1h", "3d" since [postedAt]. */
